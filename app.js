@@ -1,7 +1,7 @@
 // Экран сканера. Порядок: код → поиск → проверка карточки → запись в магазин по кнопке.
 const CL = !!window.claude, C0 = window.JSCAN || {};
 const F0 = {c: '', n: '', k: '', d: '', dk: '', sp: '', sk: '', p: '', q: ''};
-const NEW = () => ({owns: {}, os: '', to: {}, tm: {}, hand: {}, auto: {}, base: null, by: '', none: 0, only: false, hint: '', phs: [], main: '', no: {}});
+const NEW = () => ({owns: {}, os: '', to: {}, tm: {}, hand: {}, auto: {}, base: null, by: '', none: 0, only: false, hint: '', phs: [], main: '', no: {}, tr: {}, same: [], dup: 0, link: {}, ocr: null});
 let S = {v: 'start', code: '', f: {...F0}, res: [], pick: -1, msg: '', busy: '', from: '', src: [], facts: [], bad: 0, pics: [], mk: '', ...NEW()}, PHS = [], JOBS = new Map(), SHOTS = [], RUN = 0, LIVE = null;
 const noPh = () => { PHS = []; JOBS = new Map(); };
 const AIP = CL ? AI.init() : Promise.resolve(false); // просмотрщик claude.ai отвечает не сразу
@@ -23,13 +23,16 @@ async function loadCats() { if (CL) return; oneCheck(); await Promise.all(Shop.l
 // Магазин отмечается сам, если товар в нём уже есть или у магазина есть подходящий раздел. «Жасмин» продаёт всё.
 function autoTo() { if (CL) return; const any = Shop.list.some(x => x.in); Shop.list.forEach(x => { if (!S.tm[x.id]) S.to[x.id] = x.ck == 'c' ? x.in || !any : x.in && !!(S.owns[x.id] || S.f[x.ck]); }); }
 // Раздел выбирается по названию одним правилом для всех путей: каталог, поиск по названию, Claude. Выбор продавца не меняется.
+// Экран не меняется, пока палец или мышь нажаты: иначе нажатие на кнопку теряется.
+let DOWN = false; for (const [e, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) addEventListener(e, () => { DOWN = v; }, true);
+const calm = async () => { const end = Date.now() + 3000; do await new Promise(r => setTimeout(r, DOWN ? 60 : 0)); while (DOWN && Date.now() < end); };
 async function autoCat(hint) {
-  const n = RUN, name = S.f.n || S.f.k; if (hint !== undefined) S.hint = hint; if (S.v != 'card') return; const L = shops().filter(x => !S.owns[x.id] && !S.hand[x.ck]); let ch = false;
-  if (name) for (const x of L) {
-    const was = S.f[x.ck], c = x.ck == 'c' ? await Kinds.base(name, S.hint || '') : Kinds.store(name, catsOf(x)); if (n != RUN) return;
-    if (!ch) { read(); ch = true; } if (S.owns[x.id] || S.hand[x.ck] || S.f[x.ck] !== was) continue; S.f[x.ck] = c; S.auto[x.ck] = !!c;
-  }
-  if (!ch) read(); autoTo(); draft(); draw();
+  const n = RUN, name = S.f.n || S.f.k; if (hint !== undefined) S.hint = hint; if (S.v != 'card') return; const L = shops().filter(x => !S.owns[x.id] && !S.hand[x.ck]);
+  const got = [];
+  if (name) for (const x of L) { const was = S.f[x.ck], c = x.ck == 'c' ? await Kinds.base(name, S.hint || '') : Kinds.store(name, catsOf(x)); if (n != RUN) return; got.push([x, was, c]); }
+  await calm(); if (n != RUN || S.v != 'card' || SAVING) return; read();
+  for (const [x, was, c] of got) if (!S.owns[x.id] && !S.hand[x.ck] && S.f[x.ck] === was) { S.f[x.ck] = c; S.auto[x.ck] = !!c; }
+  autoTo(); draft(); draw();
 }
 // Проверка кода в магазинах, куда продавец вошёл.
 const owned = c => Promise.all(Shop.list.filter(x => x.in).map(async x => { try { return [x.id, await x.find(c)]; } catch (e) { console.warn(e); return [x.id, undefined]; } })).then(Object.fromEntries);
@@ -45,24 +48,23 @@ const ART = (() => { const w = [3, 1, 2, 5, 1, 3, 1, 4, 2, 1, 5, 2, 1, 3, 4, 1, 
 /* ===== Экраны ===== */
 const fileB = (l, id, cam, cls = 'o', many) => `<label class="b ${cls}" style="margin-top:0">${l}<input type="file" accept="image/*" ${cam ? 'capture="environment"' : ''} ${many ? 'multiple' : ''} id="${id}" hidden></label>`;
 const V = {
-  start: () => `<div class="top">${ART}<h1>${t('Один скан. Готовая карточка.|Бір скан. Дайын карточка.')}</h1><p>${t('Наведите камеру на штрихкод. Проверьте карточку. Добавьте товар в магазин.|Камераны штрихкодқа бағыттаңыз. Карточканы тексеріңіз. Тауарды дүкенге қосыңыз.')}</p><button class="b sun" id="scan" type="button">${t('Сканировать штрихкод|Штрихкодты сканерлеу')}</button><div class="r">${fileB(t('Снять код|Кодты түсіру'), 'shot', 1)}${fileB(t('Из галереи|Галереядан'), 'gal')}</div><form class="r" id="nf"><input id="num" inputmode="numeric" maxlength="14" aria-label="${t('Цифры под кодом|Код астындағы сандар')}" placeholder="${t('Цифры под кодом|Код астындағы сандар')}"><button class="b sun fit">${t('Найти|Табу')}</button></form></div>
+  start: () => `<div class="top">${ART}<h1>${t('Один скан. Готовая карточка.|Бір скан. Дайын карточка.')}</h1><p>${t('Наведите камеру на штрихкод. Проверьте карточку. Добавьте товар в магазин.|Камераны штрихкодқа бағыттаңыз. Карточканы тексеріңіз. Тауарды дүкенге қосыңыз.')}</p><button class="b sun" id="scan" type="button">${t('Сканировать штрихкод|Штрихкодты сканерлеу')}</button><div class="r">${fileB(t('Снять код|Кодты түсіру'), 'shot', 1)}${fileB(t('Из галереи|Галереядан'), 'gal')}</div><form class="r" id="nf"><input id="num" inputmode="numeric" maxlength="14" aria-label="${t('Цифры под кодом|Код астындағы сандар')}" placeholder="${t('Цифры под кодом|Код астындағы сандар')}"><button class="b sun fit">${t('Найти|Табу')}</button></form></div>${CL ? '' : `<section><h2>${t('Товар без штрихкода|Штрихкодсыз тауар')}</h2><p class="m">${t('Снимите товар и введите название. Второй язык заполнится сам.|Тауарды түсіріп, атауын енгізіңіз. Екінші тіл өзі толтырылады.')}</p><div class="r">${fileB(t('Снять товар|Тауарды түсіру'), 'man', 1, '')}<button class="b o" type="button" id="mano">${t('Ввести без фото|Фотосыз енгізу')}</button></div></section>`}
 ${Shop.on ? `<section>${accts()}</section>` : ''}
 ${CL && C0.APP ? `<section><div class="note"><b>${t('Сканируйте в приложении Scanner Product|Scanner Product қолданбасында сканерлеңіз')}</b><p>${t('Там поиск идёт по базам штрихкодов. Эта страница пишет описание.|Онда іздеу штрихкод базалары бойынша жүреді. Бұл бет сипаттама жазады.')}</p><a class="b" target="_blank" rel="noopener" href="${E(C0.APP)}">${t('Открыть приложение|Қолданбаны ашу')}</a></div></section>` : ''}${hist().length ? `<section><h2>${t('Последние карточки|Соңғы карточкалар')}</h2>${hist().slice(0, 10).map((h, i) => `<button class="v" type="button" data-h="${i}">${E(h.f.n || h.f.k || t('Без названия|Атаусыз'))}<small>${E(h.code)}${h.done ? ' · ' + (h.done === true ? t('добавлен в магазин|дүкенге қосылды') : t('в магазинах|дүкендерде') + ': ' + E(h.done)) : ''}</small></button>`).join('')}</section>` : ''}`,
   login: () => `<section><h2>${t('Вход продавца|Сатушының кіруі')}</h2><p class="m">${t('Номер и пароль такие же, как в магазине|Нөмір мен құпиясөз мына дүкендегідей:')} «${E(LG.name)}».</p><form id="lf"><label for="ph0">${t('Номер телефона|Телефон нөмірі')}</label><input id="ph0" type="tel" autocomplete="username" placeholder="+7"><label for="pw0">${t('Пароль|Құпиясөз')}</label><input id="pw0" type="password" autocomplete="current-password"><div class="r"><button class="b">${t('Войти|Кіру')}</button></div></form><div class="r"><button class="b o" type="button" id="back">${t('Назад|Артқа')}</button></div></section>`,
   card: () => {
-    const f = S.f, o = S.os ? S.owns[S.os] : null, cp = CL ? id => `<button type="button" data-cp="${id}">${t('Копировать|Көшіру')}</button>` : () => '';
-    const inp = (id, l, a) => `<div class="lh"><label for="${id}">${t(l)}</label>${cp(id)}</div>${a ? `<textarea id="${id}">${E(f[id])}</textarea>` : `<input id="${id}" value="${E(f[id])}">`}`;
-    return `<section><p class="m">${t('Штрихкод|Штрихкод')}</p><p class="code">${E(S.code)}</p>
+    const f = S.f, man = isMan(S.code), o = S.os ? S.owns[S.os] : null, cp = CL ? id => `<button type="button" data-cp="${id}">${t('Копировать|Көшіру')}</button>` : () => '';
+    const inp = (id, l, a) => `<div class="lh"><label for="${id}">${t(l)}</label>${cp(id)}</div>${a ? `<textarea id="${id}">${E(f[id])}</textarea>` : `<input id="${id}" value="${E(f[id])}">`}${CL ? '' : `<p class="m tr" data-tr="${id}">${trHint(id)}</p>`}`;
+    // Без штрихкода продавец начинает с фото и названия, поэтому порядок другой.
+    const B = {st: CL ? '' : stores(), ph: `${!CL ? `<div id="phx">${phBox()}</div><div class="r">${fileB(t('Снять товар|Тауарды түсіру'), 'pp1', 1)}${fileB(t('Из галереи|Галереядан'), 'pp2', 0, 'o', 1)}</div><div id="ocr">${ocrBox()}</div>` : ''}`, pr: `${!CL ? `<div class="r"><div><label for="p">${t('Цена, ₸|Бағасы, ₸')}</label><input id="p" inputmode="decimal" value="${E(f.p)}"></div><div><label for="q">${t('Количество|Саны')}</label><input id="q" inputmode="numeric" value="${E(f.q)}"></div></div>` : ''}`, nm: `${inp('n', 'Название (рус.)|Атауы (орыс.)')}${!CL && !o && !man ? `<div class="r"><button class="b o" type="button" id="byname">${t('Найти описание по названию|Сипаттаманы атауы бойынша табу')}</button></div>` : ''}${inp('k', 'Название (қаз.)|Атауы (қаз.)')}`, tx: `${inp('d', 'Описание (рус.)|Сипаттама (орыс.)', 1)}${inp('dk', 'Описание (қаз.)|Сипаттама (қаз.)', 1)}${inp('sp', 'Характеристики (рус.)|Сипаттамалары (орыс.)', 1)}${inp('sk', 'Характеристики (қаз.)|Сипаттамалары (қаз.)', 1)}${''}
+${!CL ? `<div class="r"><button class="b o" type="button" id="trn">${man ? t('Перевести пустые поля|Бос өрістерді аудару') : t('Перевести на казахский|Қазақшаға аудару')}</button></div>` : ''}`};
+    return `<section>${man ? `<h2>${t('Товар без штрихкода|Штрихкодсыз тауар')}</h2><p class="m">${t('Код магазина|Дүкен коды')}: ${E(S.code)}</p>` : `<p class="m">${t('Штрихкод|Штрихкод')}</p><p class="code">${E(S.code)}</p>`}
 ${S.busy ? `<div class="note"><span class="sp"></span>${E(S.busy)}${CL ? `<div class="r"><button class="b o" type="button" id="stop">${t('Остановить|Тоқтату')}</button></div>` : ''}</div>` : S.msg ? `<div class="note"><p>${E(S.msg)}</p>${!CL && C0.CLAUDE && !o && f.n && S.only ? `<div class="r"><a class="b" target="_blank" rel="noopener" href="${E(clink())}">${t('Собрать описание с Claude|Сипаттаманы Claude-пен жинау')}</a></div>` : ''}</div>` : ''}
 ${o ? `<div class="note ok"><b>${t('Этот товар уже есть в магазине|Бұл тауар дүкенде бар')} ${E(names(Shop.list.filter(x => S.owns[x.id])))}</b><p>${E(o.name || o.title_ru)}</p><p>${t('Измените цену или остаток. Затем сохраните.|Бағаны немесе қалдықты өзгертіңіз. Содан кейін сақтаңыз.')}</p></div>` : ''}
 ${CL && !S.busy ? `<h2>${t('Снимок упаковки|Қаптама суреті')}</h2><p class="m">${t('Снимите лицевую сторону с названием. Затем снимите состав.|Атауы бар алдыңғы бетін түсіріңіз. Содан кейін құрамын түсіріңіз.')}</p><div class="r">${fileB(t('Снять|Түсіру'), 'pk1', 1)}${fileB(t('Из галереи|Галереядан'), 'pk2')}</div><div class="ph">${SHOTS.map(x => `<img src="${x.u}" alt="${t('Снимок упаковки|Қаптама суреті')}">`).join('')}</div><div class="r"><button class="b" type="button" id="ask">${f.n ? t('Собрать заново|Қайта жинау') : t('Собрать карточку|Карточканы жинау')}</button></div>` : ''}
-${!S.busy && !o ? `<div class="r"><a class="b o" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(S.code)}">${t('Код в Google|Код Google-де')}</a>${f.n ? `<a class="b o" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(f.n)}">${t('Название в Google|Атауы Google-де')}</a>` : ''}</div>` : ''}
+${!S.busy && !o && !man ? `<div class="r"><a class="b o" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(S.code)}">${t('Код в Google|Код Google-де')}</a>${f.n ? `<a class="b o" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(f.n)}">${t('Название в Google|Атауы Google-де')}</a>` : ''}</div>` : ''}
 ${!CL && S.none && !S.busy && !o && !f.n ? `<div class="note"><b>${t('Составьте карточку по названию|Карточканы атауы бойынша жасаңыз')}</b><p>${t('Введите товар, марку и размер с упаковки.|Қаптамадан тауарды, маркасын және өлшемін енгізіңіз.')}</p><form id="nmf"><input id="n2" aria-label="${t('Название с упаковки|Қаптамадағы атауы')}" placeholder="${t('Например: чай Tess 100 г|Мысалы: Tess шайы 100 г')}"><div class="r"><button class="b">${t('Составить карточку|Карточка жасау')}</button></div></form>${C0.CLAUDE ? `<p>${t('Или снимите надпись. Снимок нужен только для чтения. В магазин он не попадёт.|Немесе жазуын түсіріңіз. Сурет тек оқу үшін керек. Дүкенге ол түспейді.')}</p><a class="b o" target="_blank" rel="noopener" href="${E(clink())}">${t('Снять надпись на упаковке|Қаптамадағы жазуды түсіру')}</a>` : ''}</div>` : ''}${S.res.length > 1 ? `<h2 style="margin-top:16px">${t('Варианты|Нұсқалар')}</h2><p class="m">${t('Сравните с упаковкой. В базах бывают ошибки.|Қаптамамен салыстырыңыз. Базаларда қате болады.')}</p>${S.res.map((r, i) => `<button class="v" type="button" data-r="${i}" aria-pressed="${i == S.pick}">${E(r.title)}<small>${E(r.from)}</small></button>`).join('')}` : ''}</section>
-<section>${!CL ? stores() + `<div id="phx">${phBox()}</div><div class="r">${fileB(t('Снять товар|Тауарды түсіру'), 'pp1', 1)}${fileB(t('Из галереи|Галереядан'), 'pp2', 0, 'o', 1)}</div>` : ''}
-${!CL ? `<div class="r"><div><label for="p">${t('Цена, ₸|Бағасы, ₸')}</label><input id="p" inputmode="decimal" value="${E(f.p)}"></div><div><label for="q">${t('Количество|Саны')}</label><input id="q" inputmode="numeric" value="${E(f.q)}"></div></div>` : ''}
-${CL ? sel(CLS) : ''}
-${inp('n', 'Название (рус.)|Атауы (орыс.)')}${!CL && !o ? `<div class="r"><button class="b o" type="button" id="byname">${t('Найти описание по названию|Сипаттаманы атауы бойынша табу')}</button></div>` : ''}${inp('k', 'Название (қаз.)|Атауы (қаз.)')}${inp('d', 'Описание (рус.)|Сипаттама (орыс.)', 1)}${inp('dk', 'Описание (қаз.)|Сипаттама (қаз.)', 1)}${inp('sp', 'Характеристики (рус.)|Сипаттамалары (орыс.)', 1)}${inp('sk', 'Характеристики (қаз.)|Сипаттамалары (қаз.)', 1)}
-${!CL ? `<div class="r"><button class="b o" type="button" id="trn">${t('Перевести на казахский|Қазақшаға аудару')}</button></div>` : ''}
+<section>${man ? B.ph + B.nm + `<div id="same">${sameBox()}</div>` + B.pr + B.st + B.tx : B.st + B.ph + B.pr + (CL ? sel(CLS) : '') + B.nm + B.tx}
 ${S.from ? `<p class="m">${t('Источник|Дереккөз')}: ${E(S.from)}</p>` : ''}
 ${S.facts.length ? `<h2 style="margin-top:16px">${t('Откуда факты|Деректер қайдан')}</h2><ul class="src">${S.facts.map(x => `<li>${E(x.k)}: ${E(x.v)}<br><small>${x.src == 'pack' ? t('с упаковки|қаптамадан') : /^https:\/\//.test(x.url || '') ? `<a href="${E(x.url)}" target="_blank" rel="noopener">${E(x.url.split('/')[2])}</a>` : t('из интернета, страница не указана|интернеттен, бет көрсетілмеген')}</small></li>`).join('')}</ul>` : ''}
 ${S.src.length ? `<h2 style="margin-top:16px">${t('Страницы поиска|Іздеу беттері')}</h2><ul class="src">${S.src.map(x => `<li><a href="${E(x.url)}" target="_blank" rel="noopener">${E(x.title || x.url)}</a></li>`).join('')}</ul>` : ''}
@@ -71,9 +73,11 @@ ${!CL && C0.CLAUDE && !o && f.n && !S.only ? `<div class="r"><a class="b" target
   }
 };
 const link = () => C0.APP + '#card=' + b64(JSON.stringify({code: S.code, c: S.f.c, n: S.f.n, k: S.f.k, d: S.f.d, dk: S.f.dk, sp: S.f.sp, sk: S.f.sk, mk: S.mk}));
-function draw(top) {
-  const y = scrollY; $('#v').innerHTML = (V[S.v] || V.start)(); $('#hd').innerHTML = `<button type="button" id="lng">${lang == 'ru' ? 'ҚАЗ' : 'РУС'}</button>`; document.documentElement.lang = lang;
+function draw(top) { DRAWING = true; try { draw0(top); } finally { DRAWING = false; } }
+function draw0(top) {
+  const y = scrollY, ae = document.activeElement, fid = !top && ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.type != 'file' && ae.type != 'checkbox' ? ae.id : '', sel0 = fid ? [ae.selectionStart, ae.selectionEnd] : 0; $('#v').innerHTML = (V[S.v] || V.start)(); $('#hd').innerHTML = `<button type="button" id="lng">${lang == 'ru' ? 'ҚАЗ' : 'РУС'}</button>`; document.documentElement.lang = lang;
   const mv = $('#move'); if (mv) mv.href = link(); scrollTo(0, top ? 0 : y);
+  const fe = fid && $('#' + fid); if (fe) { fe.focus({preventScroll: true}); try { fe.setSelectionRange(...sel0); } catch (e) {} } // клавиатура телефона не закрывается
 }
 const go = v => { S.v = v; draw(1); };
 const read = () => { if (S.v != 'card') return; ['n', 'k', 'd', 'dk', 'sp', 'sk', 'p', 'q'].forEach(i => { const e = $('#' + i); if (e) S.f[i] = e.value; }); document.querySelectorAll('[data-ck]').forEach(e => { if (e.options.length > 1) S.f[e.dataset.ck] = e.value; }); };
@@ -98,14 +102,75 @@ async function shot(f) { toast(t('Читаю код…|Код оқылуда…'
 const NEED = 'Снимите лицевую сторону упаковки. Поиск начнётся сам.';
 async function got(c, pic, auto = true, name = '') {
   c = ScanCore.norm(c); if (!ScanCore.valid(c)) return toast(t('В коде ошибка. Проверьте цифры.|Кодта қате бар. Сандарды тексеріңіз.'));
-  $('#toast').classList.remove('on'); RUN++; noPh(); SHOTS = []; Kinds.load(); S = {v: 'card', code: c, f: {...F0, sp: 'Штрихкод: ' + c, sk: 'Штрихкод: ' + c}, res: [], pick: -1, msg: '', busy: '', from: '', src: [], facts: [], bad: 0, pics: [], mk: '', ...NEW()}; draw(1); loadCats();
-  if (!CL) return look();
+  $('#toast').classList.remove('on'); RUN++; noPh(); SHOTS = []; Kinds.load(); S = {v: 'card', code: c, f: {...F0, sp: skBar('', c), sk: skBar('', c, 1)}, res: [], pick: -1, msg: '', busy: '', from: '', src: [], facts: [], bad: 0, pics: [], mk: '', ...NEW()}; draw(1); loadCats();
+  if (!CL) return isMan(c) ? manBack() : look();
   const h = hist().find(x => x.code == c && (x.f.n || x.f.k)); if (h) { S.f = {...F0, ...h.f}; S.from = h.from || ''; S.none = 0; S.msg = 'Карточка этого кода уже есть. Проверьте её или соберите заново.'; draft(); return draw(); }
   if (name) { S.f.n = name; draft(); draw(); return ask(); } // название пришло из приложения: поиск начинается сам
   if (!auto) { S.msg = NEED; draft(); return draw(); }
   if (pic) try { SHOTS = [await shrink(pic, 1600)]; } catch (e) {}
   if (S.code != c) return; if (SHOTS.length) return ask(); S.msg = NEED; draft(); draw();
 }
+/* ===== Товар без штрихкода =====
+   Продавец снимает товар и вводит название на любом языке. Код магазина создаёт приложение: по нему товар находится снова. */
+async function hand(files) {
+  const c = newMan(); $('#toast').classList.remove('on'); RUN++; noPh(); SHOTS = []; Kinds.load();
+  S = {v: 'card', code: c, f: {...F0, sp: skBar('', c), sk: skBar('', c, 1)}, res: [], pick: -1, msg: '', busy: '', from: '', src: [], facts: [], bad: 0, pics: [], mk: '', ...NEW()}; Shop.list.forEach(x => { if (x.in) S.owns[x.id] = null; }); autoTo(); draft(); draw(1); loadCats();
+  if (files) await addFiles(files); else { const e = $('#n'); if (e) e.focus({preventScroll: true}); }
+}
+async function manBack() {
+  const c = S.code, h = hist().find(x => x.code == c); if (h) S.f = {...S.f, ...h.f}; S.busy = t('Ищу товар в магазинах…|Тауар дүкендерден ізделуде…'); draw(); const o = await owned(c); if (S.code != c || S.v != 'card') return; read(); S.busy = ''; S.owns = o; const x = Shop.list.find(x => o[x.id]); if (x) return mine(x.id); autoTo(); draft(); draw();
+}
+// Похожий товар в магазине: продавец открывает его и не создаёт второй.
+const codeOf = f => { const m = ((f.sp || '') + '\n' + (f.sk || '')).match(/(?:Штрих-?код|Код магазина|Дүкен коды)\s*:\s*(\d{8,14})/i), c = m && ScanCore.norm(m[1]); return c && ScanCore.valid(c) ? c : ''; };
+const sameBox = () => !isMan(S.code) || S.os || !S.same.length ? '' : `<div class="note"><b>${t('Похожий товар уже есть|Ұқсас тауар бар')}</b><p>${t('Нажмите товар, чтобы открыть его. Второй товар не появится.|Тауарды ашу үшін оны басыңыз. Екінші тауар пайда болмайды.')}</p>${S.same.map((a, i) => { const f = Shop.get(a.id).form(a.o); return `<button class="v" type="button" data-sm="${i}">${E(f.n || f.k)}<small>${E(Shop.get(a.id).name)} · ${E(money(f.p))}${f.q === '' ? '' : ' · ' + E(f.q) + ' ' + t('шт.|дана')}</small></button>`; }).join('')}</div>`;
+const nameKey = f => [f.n, f.k].map(x => fNorm(x)).filter(Boolean);
+async function findSame(L, exact) {
+  const f = S.f, Q = [...new Set([f.n.trim(), f.k.trim()])].filter(x => x.length > 2), out = [];
+  for (const x of L) for (const q of Q) for (const o of await x.like(q) || []) { const k = x.form(o); if ((!exact || nameKey(k).some(z => nameKey(f).includes(z))) && !out.some(a => a.id == x.id && a.o.id == o.id)) out.push({id: x.id, o}); }
+  return out.slice(0, 5);
+}
+async function same() {
+  if (!isMan(S.code) || S.os) return; const c = S.code, k = S.f.n + '|' + S.f.k; if (k == S.sk0) return; S.sk0 = k; let L = []; try { L = await findSame(Shop.list.filter(x => x.in)); } catch (e) { console.warn(e); return; }
+  await calm(); if (S.code != c || S.os || S.sk0 != k) return; S.same = L; const e = $('#same'); if (e) e.innerHTML = sameBox();
+}
+async function openSame(i) {
+  const a = S.same[i]; if (!a) return; read(); const c = codeOf(Shop.get(a.id).form(a.o)), n = ++RUN; if (c) S.code = c; S.same = []; S.link = c ? {} : {[a.id]: a.o.id}; const o = c ? await owned(c) : S.owns; if (n != RUN) return; S.owns = {...o, [a.id]: o[a.id] || a.o}; S.tr = {}; mine(a.id);
+}
+/* ===== Автоматический перевод =====
+   Поле второго языка заполняется само, когда продавец закончил ввод. S.tr[поле] — текст, который поставил перевод. Текст продавца перевод не меняет. */
+const PR = {n: ['k', 'ru', 'kk'], k: ['n', 'kk', 'ru'], d: ['dk', 'ru', 'kk'], dk: ['d', 'kk', 'ru'], sp: ['sk', 'ru', 'kk'], sk: ['sp', 'kk', 'ru']}, TRS = new Map(); // TRS — переводы, которые ещё идут
+const bare = s => String(s || '').split('\n').filter(l => l.trim() && !BARX.test(l)).join('\n');
+const trHint = b => TRS.has(b) ? t('Перевожу…|Аударылуда…') : S.trBad && S.trBad[b] && !bare(S.f[b]) ? t('Перевод не получен. Введите текст сами.|Аударма алынбады. Мәтінді өзіңіз енгізіңіз.') : S.tr[b] !== undefined && S.tr[b] === S.f[b] && bare(S.f[b]) ? t('Переведено автоматически. Проверьте текст.|Автоматты түрде аударылды. Мәтінді тексеріңіз.') : '';
+const showF = b => { const e = $('#' + b); if (e && e.value !== S.f[b]) e.value = S.f[b]; document.querySelectorAll('[data-tr]').forEach(h => { h.textContent = trHint(h.dataset.tr); }); };
+function autoTr(a) {
+  if (CL || S.v != 'card' || S.busy || !PR[a]) return; read(); const f = S.f; if (S.tr[a] !== undefined) { if (S.tr[a] === f[a]) return; delete S.tr[a]; }
+  if (/^[nd]$/.test(a) && KK.test(f[a]) && !f[PR[a][0]].trim()) { const b = PR[a][0]; f[b] = f[a]; f[a] = ''; showF(a); showF(b); toast(t('Это казахский текст. Он перенесён в казахское поле.|Бұл қазақша мәтін. Ол қазақша өріске көшірілді.')); a = b; }
+  const [b, from, to] = PR[a], v = f[a], c = S.code; if (bare(f[b]) && f[b] !== S.tr[b]) return showF(a);
+  if (!bare(v)) { if (S.tr[b] !== undefined) { f[b] = b[0] == 's' ? skBar('', c, b == 'sk') : ''; delete S.tr[b]; } return showF(b); }
+  const me = (async () => {
+    await null; try { const r = await tr(v, from, to); if (S.code != c || S.v == 'start' || TRS.get(b) != me) return; read(); if (S.f[a] !== v || (bare(S.f[b]) && S.f[b] !== S.tr[b])) return; S.f[b] = S.tr[b] = b[0] == 's' ? skBar(r, c, b == 'sk') : r; if (S.trBad) delete S.trBad[b]; }
+    catch (e) { console.warn(e); if (S.code == c) S.trBad = {...S.trBad, [b]: 1}; } finally { if (TRS.get(b) == me) TRS.delete(b); if (S.code == c && S.v == 'card') { showF(b); draft(); if (!SAVING && /^[nk]$/.test(a)) { same(); if (!S.busy && a == 'k') autoCat(); } } }
+  })(); TRS.set(b, me); showF(b); return me;
+}
+const trEmpty = () => { read(); for (const [a, b] of [['n', 'k'], ['d', 'dk'], ['sp', 'sk']]) { if (bare(S.f[a]) && !bare(S.f[b])) autoTr(a); else if (bare(S.f[b]) && !bare(S.f[a])) autoTr(b); } };
+/* ===== Надпись с фото =====
+   Текст читает модуль Tesseract прямо в телефоне. Фото никуда не отправляется. Продавец сам выбирает нужные строки. */
+let OCRW = null; const jsAdd = u => new Promise((ok, no) => { const x = document.createElement('script'); x.src = u; x.onload = ok; x.onerror = no; document.head.appendChild(x); });
+const ocrBox = () => CL || !PHS.some(p => p.f) ? '' : `${S.ocr && S.ocr.busy ? `<div class="note"><span class="sp"></span>${t('Читаю надпись. В первый раз это дольше.|Жазу оқылуда. Бірінші рет ұзағырақ болады.')}</div>` : `<div class="r"><button class="b o" type="button" id="ocrb">${t('Прочитать надпись с фото|Фотодағы жазуды оқу')}</button></div>`}${S.ocr && S.ocr.L ? S.ocr.L.length ? `<p class="m">${t('Нажмите строки для названия.|Атауға керек жолдарды басыңыз.')}</p>${S.ocr.L.map((x, i) => `<button class="v" type="button" data-oc="${i}" aria-pressed="${!!x.on}">${E(x.s)}</button>`).join('')}<div class="r"><button class="b o" type="button" id="ocrd">${t('Добавить все строки в описание|Барлық жолды сипаттамаға қосу')}</button></div>` : `<p class="m">${t('Надпись не прочитана. Снимите её ближе и ровно.|Жазу оқылмады. Оны жақыннан, түзу түсіріңіз.')}</p>` : ''}`;
+const drawOcr = () => { const e = $('#ocr'); if (e && S.v == 'card') e.innerHTML = ocrBox(); };
+async function ocr() {
+  const c = S.code, P = PHS.filter(p => p.f).slice(-3); if (!P.length || (S.ocr && S.ocr.busy)) return; S.ocr = {busy: 1}; drawOcr(); const L = [];
+  try {
+    if (!window.Tesseract) await jsAdd('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    OCRW = OCRW || Tesseract.createWorker('rus+kaz+eng', 1, C0.OCR || {}).then(async w => { await w.setParameters({tessedit_pageseg_mode: '11'}); return w; }); const w = await OCRW;
+    for (const p of P) { const {data} = await w.recognize((await shrink(p.f, 1600)).b); (data.lines || []).forEach(l => { const s = l.text.replace(/\s+/g, ' ').replace(/^[^\p{L}\d«"]+|[^\p{L}\d»"%.)]+$/gu, '').trim(); if (l.confidence >= 60 && /\p{L}{3}/u.test(s) && s.length < 90 && !L.some(x => fNorm(x.s) == fNorm(s))) L.push({s}); }); }
+    if (S.code == c) S.ocr = {L: L.slice(0, 12)};
+  } catch (e) { console.warn(e); OCRW = null; if (S.code == c) { S.ocr = null; toast(t('Модуль чтения не открылся. Введите название сами.|Оқу модулі ашылмады. Атауын өзіңіз енгізіңіз.')); } } if (S.code == c) { drawOcr(); draft(); }
+}
+let OCT; function ocrTap(i) {
+  const x = S.ocr && S.ocr.L && S.ocr.L[i]; if (!x) return; read(); x.on = !x.on; const a = KK.test(x.s) ? 'k' : 'n', cur = S.f[a] === S.tr[a] ? '' : S.f[a]; S.f[a] = x.on ? (cur + ' ' + x.s).trim() : cur.replace(x.s, '').replace(/\s+/g, ' ').trim(); delete S.tr[a]; showF(a); drawOcr(); draft(); clearTimeout(OCT); const c = S.code; OCT = setTimeout(() => { if (S.code == c) { autoTr(a); if (!S.busy) autoCat(); } }, 900);
+}
+const ocrAll = () => { read(); const L = S.ocr.L.map(x => x.s), ru = L.filter(x => !KK.test(x)), kk = L.filter(x => KK.test(x)); for (const [a, X] of [['d', ru], ['dk', kk]]) if (X.length && (a == 'd' || !ru.length)) { S.f[a] = [S.f[a] === S.tr[a] ? '' : S.f[a], X.join('. ') + '.'].filter(Boolean).join('\n'); delete S.tr[a]; showF(a); autoTr(a); } draft(); toast(t('Строки добавлены в описание.|Жолдар сипаттамаға қосылды.')); };
 async function look() {
   const n = ++RUN, c = S.code; S.busy = t('Ищу товар в базах…|Тауар базалардан ізделуде…'); draw(); NETBAD = 0; let nctBad = false;
   const [own, p, nct, uh] = await Promise.all([owned(c), ScanCore.own(c) ? null : byCode(c), !ScanCore.own(c) ? Shop.nct(c).then(j => skNames(j.items || [])).catch(e => { console.warn(e); nctBad = true; return null; }) : null, ScanCore.own(c) ? null : Uhtt.find(c).catch(e => { console.warn('uhtt', e); return null; })]);
@@ -132,8 +197,8 @@ async function pick(i) {
 async function kaz(n, force) {
   const f = S.f; S.busy = t('Перевожу на казахский…|Қазақшаға аударылуда…'); draw(); let ok = true;
   const out = {}, was = {}; for (const [a, b] of [['n', 'k'], ['d', 'dk'], ['sp', 'sk']]) if (f[a] && (force || !f[b])) { was[b] = f[b]; try { out[b] = await tr(f[a], 'ru', 'kk'); if (n != RUN) return; } catch (e) { ok = false; } }
-  if (n != RUN) return; read(); for (const b in out) if (f[b] === was[b]) f[b] = out[b]; // текст, который продавец ввёл за это время, остаётся
-  if (!f.sk) f.sk = 'Штрихкод: ' + S.code; S.busy = ''; if (!ok) S.msg += ' ' + t('Перевод не получен. Введите казахский текст сами.|Аударма алынбады. Қазақша мәтінді өзіңіз енгізіңіз.'); draft(); draw();
+  if (n != RUN) return; read(); for (const b in out) if (f[b] === was[b]) S.tr[b] = f[b] = out[b]; // текст, который продавец ввёл за это время, остаётся
+  if (!f.sk) f.sk = skBar('', S.code, 1); S.busy = ''; if (!ok) S.msg += ' ' + t('Перевод не получен. Введите казахский текст сами.|Аударма алынбады. Қазақша мәтінді өзіңіз енгізіңіз.'); draft(); draw();
 }
 async function byName() {
   read(); const q = S.f.n.trim(); if (!q) return toast(t('Введите название.|Атауын енгізіңіз.')); const n = ++RUN; S.busy = t('Ищу описание…|Сипаттама ізделуде…'); draw(); let r; try { r = await findAll(q); } catch (e) { r = {list: [], ok: false}; } if (n != RUN) return; read(); S.busy = '';
@@ -150,7 +215,7 @@ const phBox = () => {
   const f = S.f, o = S.os ? S.owns[S.os] : null, G = gal(), n = G.length;
   return `<h2 style="margin-top:16px">${t('Фото|Фото')}: ${n}</h2>${JOBS.size ? `<p class="m">${t('Добавляю фото из интернета…|Интернеттен фото қосылуда…')}</p>` : n && n < MINP ? `<div class="note"><p>${t('Нужно 3 фото или больше. Снимите товар с другой стороны.|3 немесе одан көп фото керек. Тауарды басқа жағынан түсіріңіз.')}</p></div>` : ''}
 ${n > 1 ? aims().filter(x => ONE[x.id]).map(x => `<p class="m">«${E(x.name)}» ${t('пока принимает только главное фото.|әзірге тек басты фотоны қабылдайды.')}</p>`).join('') : ''}${n ? `<div class="gl">${G.map((x, i) => `<div>${/^(https:\/\/|blob:)/.test(x.u) ? `<img src="${E(x.u)}" alt="${t('Фото товара|Тауар фотосы')} ${i + 1}" referrerpolicy="no-referrer">` : `<img alt="${t('Фото из магазина|Дүкендегі фото')}">`}${x.own ? '' : `<button type="button" class="dl" data-del="${E(x.id)}" aria-label="${t('Убрать фото|Фотоны алып тастау')} ${i + 1}">×</button>`}${i ? `<button type="button" data-mn="${E(x.id)}">${t('Сделать главным|Басты ету')}</button>` : `<small>${t('Главное фото|Басты фото')}</small>`}</div>`).join('')}</div>${PHS.some(x => x.credit) ? `<p class="m">${t('Автор фото|Фото авторы')}: ${E(credits('', PHS))}</p>` : ''}` : ''}
-${S.pics.length ? `<p class="m">${t('Фото из интернета. Сравните их с товаром. Нажмите фото, чтобы добавить или убрать его.|Интернеттегі фото. Тауармен салыстырыңыз. Қосу немесе алып тастау үшін фотоны басыңыз.')}</p><div class="pics">${S.pics.map((x, i) => `<button type="button" data-pic="${i}" aria-pressed="${PHS.some(p => p.src == x.u)}"><img src="${E(x.u)}" alt="${E(t(x.l))}" loading="lazy" referrerpolicy="no-referrer"><small>${E(t(x.l))}</small></button>`).join('')}</div>` : f.n && !S.busy && !o ? `<p class="m">${t('Свободного фото этого товара нет. Фото других магазинов нельзя брать без разрешения.|Бұл тауардың еркін фотосы жоқ. Басқа дүкендердің фотосын рұқсатсыз алуға болмайды.')}</p><div class="r">${S.mk ? `<a class="b o" target="_blank" rel="noopener" href="${E(S.mk)}">${t('Сайт производителя|Өндіруші сайты')}</a>` : ''}<a class="b o" target="_blank" rel="noopener" href="https://www.google.com/search?udm=2&q=${encodeURIComponent(f.n)}">${t('Фото в Google|Google-дегі фото')}</a></div>` : ''}`;
+${S.pics.length ? `<p class="m">${t('Фото из интернета. Сравните их с товаром. Нажмите фото, чтобы добавить или убрать его.|Интернеттегі фото. Тауармен салыстырыңыз. Қосу немесе алып тастау үшін фотоны басыңыз.')}</p><div class="pics">${S.pics.map((x, i) => `<button type="button" data-pic="${i}" aria-pressed="${PHS.some(p => p.src == x.u)}"><img src="${E(x.u)}" alt="${E(t(x.l))}" loading="lazy" referrerpolicy="no-referrer"><small>${E(t(x.l))}</small></button>`).join('')}</div>` : f.n && !S.busy && !o && !isMan(S.code) ? `<p class="m">${t('Свободного фото этого товара нет. Фото других магазинов нельзя брать без разрешения.|Бұл тауардың еркін фотосы жоқ. Басқа дүкендердің фотосын рұқсатсыз алуға болмайды.')}</p><div class="r">${S.mk ? `<a class="b o" target="_blank" rel="noopener" href="${E(S.mk)}">${t('Сайт производителя|Өндіруші сайты')}</a>` : ''}<a class="b o" target="_blank" rel="noopener" href="https://www.google.com/search?udm=2&q=${encodeURIComponent(f.n)}">${t('Фото в Google|Google-дегі фото')}</a></div>` : ''}`;
 };
 // Обновляется только блок фото: текст, который вводит продавец, не теряет курсор.
 const drawPh = () => { const e = $('#phx'); if (e && S.v == 'card') e.innerHTML = phBox(); };
@@ -189,7 +254,7 @@ async function ask() {
     const f = S.f; f.n = s(j.name_ru, 200) || s(pack && pack.name, 200) || f.n; f.k = s(j.name_kk, 200) || f.k; f.dk = s(j.desc_kk, 3000); S.mk = /^https:\/\/[^\s"<>]+$/.test(j.maker || '') ? s(j.maker, 500) : ''; f.c = await Kinds.base(f.n) || (ALLC.some(x => x.id == j.cat) ? j.cat : ''); if (n != RUN) return;
     const R = L.length ? L : (pack && pack.facts || []).filter(x => x && x.k && x.v).map(x => ({k_ru: s(x.k, 60), v_ru: s(x.v, 600), src: 'pack'}));
     f.d = s(j.desc_ru, 3000) || [f.n + '.', ...R.filter(x => !/штрих|срок/i.test(x.k_ru)).slice(0, 4).map(x => s(x.k_ru, 60) + ': ' + s(x.v_ru, 200) + '.')].join(' '); // описание не остаётся пустым
-    f.sp = skBar(R.map(x => s(x.k_ru, 60) + ': ' + s(x.v_ru, 600)).join('\n'), c); f.sk = skBar(R.filter(x => x.k_kk && x.v_kk).map(x => s(x.k_kk, 60) + ': ' + s(x.v_kk, 600)).join('\n'), c);
+    f.sp = skBar(R.map(x => s(x.k_ru, 60) + ': ' + s(x.v_ru, 600)).join('\n'), c); f.sk = skBar(R.filter(x => x.k_kk && x.v_kk).map(x => s(x.k_kk, 60) + ': ' + s(x.v_kk, 600)).join('\n'), c, 1);
     S.facts = R.map(x => ({k: s(x.k_ru, 60), v: s(x.v_ru, 600), src: x.src == 'pack' && pack ? 'pack' : 'web', url: s(x.url, 500)})); S.from = pack ? 'упаковка и поиск Claude' : 'поиск Claude';
     S.msg = pc && ScanCore.valid(pc) && pc != c ? 'На снимке другой штрихкод: ' + pc + '. Проверьте товар.' : !j.found ? 'В интернете товар не найден. Карточка собрана только по упаковке.' : j.sure == 'high' ? 'Карточка готова. Сравните её с упаковкой.' : 'Совпадение неточное. Проверьте каждую строку. ' + s(j.note, 300);
     remember(); draft(); draw();
@@ -205,11 +270,13 @@ async function save() {
   const out = L.find(x => !x.in); if (out) { draft(); toast(t('Войдите как продавец. Карточка сохранится.|Сатушы ретінде кіріңіз. Карточка сақталады.')); return toLogin(out, 'card'); }
   if (!f.n.trim() && !f.k.trim()) return toast(t('Введите название.|Атауын енгізіңіз.')); const nc = L.find(x => !f[x.ck]); if (nc) return toast(t('Выберите раздел магазина|Мына дүкеннің бөлімін таңдаңыз:') + ' «' + nc.name + '».');
   if (!(p > 0) || (L.some(x => x.ck != 'c') && !Number.isInteger(p))) return toast(p > 0 ? t('Укажите цену целым числом.|Бағасын бүтін санмен көрсетіңіз.') : t('Укажите цену.|Бағасын көрсетіңіз.')); if (!Number.isInteger(q)) return toast(t('Укажите количество целым числом.|Санын бүтін санмен көрсетіңіз.'));
-  SAVING = true; if (JOBS.size) { $('#save').disabled = true; toast(t('Жду фото…|Фото күтілуде…')); await Promise.all([...JOBS.values()]); } const b = $('#save'); b.disabled = true; b.innerHTML = `<span class="sp"></span>${t('Сохраняю…|Сақталуда…')}`; const ok = []; let cur = null;
-  const code = S.code, all = {...f, code, n: f.n.trim(), k: f.k.trim(), d: f.d.trim(), dk: f.dk.trim(), sp: skBar(skFull(f.sp), code), sk: skBar(skFull(f.sk), code), p, q}, ch = {}; if (S.base) ['n', 'k', 'd', 'dk', 'sp', 'sk'].forEach(k => { if (f[k] !== S.base[k]) ch[k] = all[k]; });
+  if (TRS.size) { const b = $('#save'); b.disabled = true; toast(t('Жду перевод…|Аударма күтілуде…')); await Promise.all([...TRS.values()]); b.disabled = false; if (S.v != 'card') return; return toast(t('Перевод готов. Проверьте его и нажмите «Записать» снова.|Аударма дайын. Оны тексеріп, «Жазу» түймесін қайта басыңыз.')); }
+  if (isMan(S.code) && !S.os && !S.dup) { $('#save').disabled = true; let D = []; try { D = await findSame(L, true); } catch (e) { console.warn(e); } if (S.v != 'card') return; if ($('#save')) $('#save').disabled = false; if (D.length) { S.same = D; S.dup = 1; draft(); draw(); $('#same').scrollIntoView({block: 'center'}); return toast(t('Такое название уже есть. Откройте товар. Если это другой товар, нажмите «Записать» снова.|Мұндай атау бар. Тауарды ашыңыз. Басқа тауар болса, «Жазу» түймесін қайта басыңыз.')); } }
+  if (SAVING) return; SAVING = true; if (JOBS.size) { $('#save').disabled = true; toast(t('Жду фото…|Фото күтілуде…')); await Promise.all([...JOBS.values()]); } const b = $('#save'); b.disabled = true; b.innerHTML = `<span class="sp"></span>${t('Сохраняю…|Сақталуда…')}`; const ok = []; let cur = null;
+  const code = S.code, all = {...f, code, n: f.n.trim(), k: f.k.trim(), d: f.d.trim(), dk: f.dk.trim(), sp: skBar(skFull(f.sp), code), sk: skBar(skFull(f.sk), code, 1), p, q}, ch = {}; if (S.base) ['n', 'k', 'd', 'dk', 'sp', 'sk'].forEach(k => { if (f[k] !== S.base[k]) ch[k] = all[k]; });
   try {
     // Свежая копия товара из каждого магазина: код не создаёт второй товар, чужие правки не теряются.
-    const now = {}; for (const x of L) { cur = x; now[x.id] = await x.find(code); }
+    const now = {}; for (const x of L) { cur = x; now[x.id] = await x.find(code) || (S.link[x.id] ? await x.byId(S.link[x.id]) : null); }
     const nw = L.filter(x => now[x.id] && !S.owns[x.id]); if (nw.length) { S.owns = {...S.owns, ...now}; RUN++; SAVING = false; toast(t('Этот код уже есть в магазине. Проверьте карточку.|Бұл код дүкенде бар. Карточканы тексеріңіз.')); if (!S.os && !S.base) { const pq = [S.f.p, S.f.q]; if (nw.length == L.length && !S.f.n) return mine(nw[0].id); [S.f.p, S.f.q] = pq; } draft(); return draw(); }
     for (const x of L) {
       cur = x; const o = now[x.id], had = o ? x.form(o).photos : [], G = gal(), src = S.os == x.id; let by = o ? x.form(o).by || '' : '', ph = null;
@@ -217,7 +284,7 @@ async function save() {
       if (N.some(a => !a.own) || (N.length && (!o || (src && S.main && N[0].u != had[0])))) {
         const U = (await Promise.all(N.map(put))).filter(Boolean); ph = [...new Set(src ? [...U, ...had] : [...had, ...U])].slice(0, MAXP); if (!ph.length) ph = null; else by = credits(o ? by : N.some(a => a.own) ? S.by : '', N.filter(a => !a.own));
       }
-      const base = o && S.os != x.id ? {...x.form(o), ...ch, code, p, q, [x.ck]: f[x.ck]} : all; if (o) { base.sp = skBar(skFull(base.sp), code); base.sk = skBar(skFull(base.sk), code); }
+      const base = o && S.os != x.id ? {...x.form(o), ...ch, code, p, q, [x.ck]: f[x.ck]} : all; if (o) { base.sp = skBar(skFull(base.sp), code); base.sk = skBar(skFull(base.sk), code, 1); }
       const r = await x.save(o, {...base, by}, ph); S.owns[x.id] = r || o || {}; ok.push(x);
     }
     const one = gal().length > 1 && ok.find(x => ONE[x.id]); remember(ok.map(x => x.name).join(', ')); sv('draft', null); S = {...S, v: 'start', code: ''}; noPh(); go('start'); toast(t('Товар записан в|Тауар жазылды:') + ' ' + names(ok) + '.' + (one ? ' «' + one.name + '» ' + t('принимает только одно фото.|тек бір фото қабылдайды.') : ''));
@@ -240,19 +307,28 @@ document.addEventListener('click', e => {
   if (d.in) { read(); return toLogin(Shop.get(d.in), S.v); }
   if (d.out) { Shop.get(d.out).out(); toast(t('Вы вышли из магазина|Дүкеннен шықтыңыз:') + ' «' + Shop.get(d.out).name + '».'); return go('start'); }
   if (d.pic !== undefined) return takePic(+d.pic);
-  if (d.del) return dropPh(d.del);
+  if (d.del) { dropPh(d.del); return drawOcr(); }
+  if (d.sm !== undefined) return openSame(+d.sm);
+  if (d.oc !== undefined) return ocrTap(+d.oc);
   if (d.mn) { S.main = d.mn; read(); draft(); return drawPh(); }
   if (d.cp) { read(); return copy(S.f[d.cp], t('Скопировано.|Көшірілді.')); }
-  const A = {scan: openCam, next: () => { read(); remember(hist().some(h => h.code == S.code && h.done)); RUN++; AI.stop(); sv('draft', null); go('start'); }, camx: closeCam, back: () => { go(S.back || 'start'); }, save, ask, stop: () => { AI.stop(); }, byname: byName, trn: () => { read(); kaz(++RUN, true); }, lng: () => { read(); lang = lang == 'ru' ? 'kk' : 'ru'; sv('lang', lang); draw(); }, cpall: () => { read(); const f = S.f; copy([f.n, f.k, f.d, f.dk, f.sp, f.sk].filter(Boolean).join('\n\n'), t('Карточка скопирована.|Карточка көшірілді.')); }, move: () => { read(); b.href = link(); }}[id]; if (A) A();
+  const A = {scan: openCam, next: () => { read(); remember(hist().some(h => h.code == S.code && h.done)); RUN++; AI.stop(); sv('draft', null); go('start'); }, camx: closeCam, back: () => { go(S.back || 'start'); }, save, ask, stop: () => { AI.stop(); }, byname: byName, mano: () => hand(), ocrb: ocr, ocrd: ocrAll, trn: () => { if (isMan(S.code)) return trEmpty(); read(); kaz(++RUN, true); }, lng: () => { read(); lang = lang == 'ru' ? 'kk' : 'ru'; sv('lang', lang); draw(); }, cpall: () => { read(); const f = S.f; copy([f.n, f.k, f.d, f.dk, f.sp, f.sk].filter(Boolean).join('\n\n'), t('Карточка скопирована.|Карточка көшірілді.')); }, move: () => { read(); b.href = link(); }}[id]; if (A) A();
 });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id == 'nf') got($('#num').value); if (e.target.id == 'lf') login(); if (e.target.id == 'nmf') { const q = $('#n2').value.trim(); if (!q) return toast(t('Введите название.|Атауын енгізіңіз.')); $('#n').value = q; S.f.d = q + '.'; $('#d').value = S.f.d; S.none = 0; byName().then(() => autoCat()); } });
 // Экран может обновиться, пока открыта камера. Тогда снимок принимает само поле, и он не теряется.
 document.addEventListener('click', e => { const x = e.target; if (x.type == 'file' && !x._h) { x._h = 1; x.addEventListener('change', () => onFile(x)); } }, true);
-document.addEventListener('change', e => { const x = e.target; if (x.type == 'file') { if (!x._h) onFile(x); return; } if (S.v == 'card') { const ck = x.dataset.ck; read(); if (ck) { S.hand[ck] = !!x.value; S.auto[ck] = false; } if (x.dataset.to) { S.to[x.dataset.to] = x.checked; S.tm[x.dataset.to] = 1; } draft(); if (ck || x.dataset.to) draw(); if (x.id == 'n' && !S.busy) autoCat(); } });
+document.addEventListener('change', e => { const x = e.target; if (x.type == 'file') { if (!x._h) onFile(x); return; } if (DRAWING) return; if (S.v == 'card') { const ck = x.dataset.ck; read(); if (ck) { S.hand[ck] = !!x.value; S.auto[ck] = false; } if (x.dataset.to) { S.to[x.dataset.to] = x.checked; S.tm[x.dataset.to] = 1; } draft(); if (ck || x.dataset.to) draw(); if (PR[x.id]) { if (FV.id == x.id) FV.v = x.value; edited(x.id); } } });
+// Если экран обновился во время ввода, браузер сообщает об изменении слишком рано, на старом экране. Поэтому изменение видно по значению до и после ввода.
+let FV = {}, DRAWING = false;
+const edited = id => { if (id == 'n') { S.dup = 0; if (!S.busy) autoCat(); } autoTr(id); if (id == 'n' || id == 'k') same(); };
+document.addEventListener('focusin', e => { if (!DRAWING && PR[e.target.id]) FV = {id: e.target.id, v: e.target.value}; });
+document.addEventListener('focusout', e => { const x = e.target; if (DRAWING || S.v != 'card' || FV.id != x.id || !x.isConnected) return; const old = FV.v; FV = {}; if (x.value !== old) { read(); draft(); edited(x.id); } });
 async function onFile(x) {
-  const L = [...x.files], id = x.id, c = S.code; x.value = ''; if (!L.length) return; if (id == 'shot' || id == 'gal') return shot(L[0]);
-  for (const f of L) try {
-    const r = await shrink(f, id[1] == 'k' ? 1600 : 1000); if (S.code != c || S.v != 'card') return; read(); if (id[1] == 'k') { SHOTS.push(r); SHOTS = SHOTS.slice(-3); draw(); if (!S.busy && !S.src.length) ask(); return; } if (!addPh(r)) return full12(); drawPh();
+  const L = [...x.files], id = x.id; x.value = ''; if (!L.length) return; if (id == 'shot' || id == 'gal') return shot(L[0]); if (id == 'man') return hand(L); return addFiles(L, id[1] == 'k');
+}
+async function addFiles(L, pack) {
+  const c = S.code; for (const f of L) try {
+    const r = await shrink(f, pack ? 1600 : 1000); if (S.code != c || S.v != 'card') return; read(); if (pack) { SHOTS.push(r); SHOTS = SHOTS.slice(-3); draw(); if (!S.busy && !S.src.length) ask(); return; } if (!addPh({...r, f})) return full12(); drawPh(); drawOcr();
   } catch (er) { toast(t('Этот формат фото не открывается. Выберите JPG или PNG.|Бұл фото пішімі ашылмайды. JPG немесе PNG таңдаңыз.')); }
 }
 document.addEventListener('input', e => { if (S.v == 'card' && e.target.type != 'file') { read(); draft(); } });
@@ -261,7 +337,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) close
 function hash() {
   const h = location.hash, a = h.match(/^#c(\d{8,14})(?:~([\w-]{2,1200}))?$/), b = !CL && h.match(/^#card=([\w-]{8,24000})$/); if (!a && !b) return false; if (!CL) history.replaceState(null, '', location.pathname);
   if (a) { let nm = ''; try { nm = a[2] ? unb64(a[2]).slice(0, 200) : ''; } catch (e) {} got(a[1], null, false, nm); return true; }
-  try { const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b[1].replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0)))), s = (v, n) => String(v ?? '').slice(0, n), code = ScanCore.norm(c.code); if (!ScanCore.valid(code)) throw 0; RUN++; noPh(); S = {v: 'card', code, f: {...F0, c: ALLC.some(x => x.id == c.c) ? c.c : '', n: s(c.n, 200), k: s(c.k, 200), d: s(c.d, 3000), dk: s(c.dk, 3000), sp: skBar(s(c.sp, 3000), code), sk: skBar(s(c.sk, 3000), code)}, res: [], pick: -1, msg: t('Карточка получена от Claude. Проверьте её. Добавьте фото, цену и количество.|Карточка Claude-тен алынды. Тексеріңіз. Фото, баға және санын қосыңыз.'), busy: '', from: 'Claude', src: [], facts: [], bad: 0, pics: [], ...NEW()}; S.mk = /^https:\/\/[^\s"<>]+$/.test(c.mk || '') ? s(c.mk, 500) : ''; draft(); draw(1); loadCats(); ownCheck(); const n = RUN, keep = S.f.c; autoCat().then(() => { if (n == RUN && !S.f.c && keep) { S.f.c = keep; draw(); } }); byCode(code).then(p => { if (p && n == RUN && S.code == code) { read(); S.pics = offPics(p); draw(); autoPic(); } }); return true; }
+  try { const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b[1].replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0)))), s = (v, n) => String(v ?? '').slice(0, n), code = ScanCore.norm(c.code); if (!ScanCore.valid(code)) throw 0; RUN++; noPh(); S = {v: 'card', code, f: {...F0, c: ALLC.some(x => x.id == c.c) ? c.c : '', n: s(c.n, 200), k: s(c.k, 200), d: s(c.d, 3000), dk: s(c.dk, 3000), sp: skBar(s(c.sp, 3000), code), sk: skBar(s(c.sk, 3000), code, 1)}, res: [], pick: -1, msg: t('Карточка получена от Claude. Проверьте её. Добавьте фото, цену и количество.|Карточка Claude-тен алынды. Тексеріңіз. Фото, баға және санын қосыңыз.'), busy: '', from: 'Claude', src: [], facts: [], bad: 0, pics: [], ...NEW()}; S.mk = /^https:\/\/[^\s"<>]+$/.test(c.mk || '') ? s(c.mk, 500) : ''; draft(); draw(1); loadCats(); ownCheck(); const n = RUN, keep = S.f.c; autoCat().then(() => { if (n == RUN && !S.f.c && keep) { S.f.c = keep; draw(); } }); byCode(code).then(p => { if (p && n == RUN && S.code == code) { read(); S.pics = offPics(p); draw(); autoPic(); } }); return true; }
   catch (e) { toast(t('Карточка в ссылке повреждена.|Сілтемедегі карточка бүлінген.')); return false; }
 }
 addEventListener('hashchange', hash);

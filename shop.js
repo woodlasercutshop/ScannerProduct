@@ -34,6 +34,9 @@ const Shop = (() => {
       many,
       async nct(code) { const r = await timed(c.url + '/functions/v1/jasmin-barcode?code=' + code, {headers: {apikey: c.key, Authorization: 'Bearer ' + c.key}}, 22000); if (!r.ok) throw new Error('nct ' + r.status); return r.json(); },
       find: code => call('GET', '/rest/v1/products?select=*&or=(specs.ilike.*' + code + '*,specs_kk.ilike.*' + code + '*)&limit=1').then(a => a[0] || null),
+      // Поиск похожего товара по названию: товар без штрихкода не записывается второй раз.
+      like: q => { const e = encodeURIComponent(q.replace(/["\\%_*]/g, '*')); return call('GET', `/rest/v1/products?select=*&or=(name.ilike.%22*${e}*%22,name_kk.ilike.%22*${e}*%22)&limit=3`); },
+      byId: id => call('GET', '/rest/v1/products?select=*&id=eq.' + (+id)).then(a => a[0] || null),
       form: o => ({c: o.category, n: o.name || '', k: o.name_kk || '', d: o.description || '', dk: o.description_kk || '', sp: o.specs || '', sk: o.specs_kk || '', p: String(+o.price), q: String(o.stock), photos: [o.photo_url, ...(Array.isArray(o.photos) ? o.photos : [])].filter(Boolean), by: o.photo_credit || ''}),
       async upload(b) { const p = Date.now() + '-' + Math.random().toString(36).slice(2) + '.jpg'; await call('POST', '/storage/v1/object/photos/' + p, b, {'Content-Type': 'image/jpeg'}, true); return c.url + '/storage/v1/object/public/photos/' + p; },
       async save(own, f, photos) {
@@ -50,7 +53,7 @@ const Shop = (() => {
     const dev = () => { let d = ld('device', null); if (!d) { d = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''); sv('device', d); } return d; };
     const check = r => { if (r && r.error) { if (r.error == 'auth') out(); throw new Error({login: 'wrong', auth: 'login', denied: 'role'}[r.error] || r.error); } return r; };
     async function api(a, p = {}) { const r = await timed(c.url + '/rest/v1/rpc/' + c.rpc, {method: 'POST', headers: H, body: JSON.stringify({a, t: s && s.token || null, p})}, 25000); if (!r.ok) throw new Error('net'); return check(await r.json()); }
-    const clean = x => rows(x).filter(l => !/^Штрих-?код\s*:/i.test(l)).map(kv);
+    const clean = x => rows(x).filter(l => !BARX.test(l)).map(kv);
     return {
       ...c, get in() { return !!s; }, get me() { return s && s.me; }, out,
       // Разделы открыты всем покупателям. Товары отсюда не сохраняются.
@@ -61,10 +64,12 @@ const Shop = (() => {
         s = {token: r.token, me: {name: r.user.name || r.user.phone, role: r.user.role}}; sv(K, s);
       },
       async find(code) { const a = (await api('admin')).products || []; return a.find(p => p.sku == code || (p.specs || []).some(x => ScanCore.norm(x.v_ru) == code || ScanCore.norm(x.v_kk) == code)) || null; },
+      async like(q) { const n = fNorm(q); return ((await api('admin')).products || []).filter(p => fNorm(p.title_ru).includes(n) || fNorm(p.title_kk).includes(n)).slice(0, 3); },
+      async byId(id) { return ((await api('admin')).products || []).find(p => p.id == id) || null; },
       form: o => { const by = String(o.desc_ru || '').match(/(?:^|\n)Фото: ([^\n]*(?:CC|Public domain)[^\n]*)$/), L = (k, v) => (o.specs || []).filter(x => x[k] || x[v]).map(x => (x[k] ? x[k] + ': ' : '') + (x[v] || '')).join('\n'); return {['c_' + c.id]: o.category, n: o.title_ru || '', k: o.title_kk || '', d: by ? o.desc_ru.slice(0, by.index) : o.desc_ru || '', by: by ? by[1] : '', dk: o.desc_kk || '', sp: L('k_ru', 'v_ru'), sk: L('k_kk', 'v_kk'), p: String(o.price), q: o.stock === null || o.stock === undefined ? '' : String(o.stock), photos: (o.photos || []).slice()}; },
       async upload(b) { const d = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(b); }); const r = await timed(c.url + '/functions/v1/' + c.fn, {method: 'POST', headers: H, body: JSON.stringify({action: 'upload', token: s && s.token, type: 'image/jpeg', data: d})}, 90000); return check(await r.json().catch(() => ({error: 'net'}))).url; },
       async save(own, f, photos) {
-        const A = clean(f.sp), B = clean(f.sk), specs = A.map(([k, v], i) => { const [q, w] = A.length == B.length ? B[i] : ['', '']; return {k_ru: k, v_ru: v, k_kk: q, v_kk: w}; }); if (!A.length) B.forEach(([q, w]) => specs.push({k_ru: '', v_ru: '', k_kk: q, v_kk: w})); specs.push({k_ru: 'Штрихкод', v_ru: f.code, k_kk: 'Штрихкод', v_kk: f.code});
+        const A = clean(f.sp), B = clean(f.sk), specs = A.map(([k, v], i) => { const [q, w] = A.length == B.length ? B[i] : ['', '']; return {k_ru: k, v_ru: v, k_kk: q, v_kk: w}; }); if (!A.length) B.forEach(([q, w]) => specs.push({k_ru: '', v_ru: '', k_kk: q, v_kk: w})); const bl = barL(f.code); specs.push({k_ru: bl[0], v_ru: f.code, k_kk: bl[1], v_kk: f.code});
         const ph = own ? own.photos || [] : [], product = {...(own || {active: true, made_to_order: false, holiday: false, sku: '', brand: ''}), category: f['c_' + c.id], title_ru: f.n || f.k, title_kk: f.k, desc_ru: [f.d, f.by && 'Фото: ' + f.by].filter(Boolean).join('\n'), desc_kk: f.dk, specs, price: f.p, stock: f.q, photos: photos ? photos.slice(0, 12) : ph};
         return (await api('product_save', {product})).product;
       }

@@ -20,4 +20,9 @@ function skNames(a) {
 }
 // Пустые строки вида «Срок годности:» в магазин не попадают.
 const skFull = s => String(s || '').split('\n').filter(x => x.trim() && !/^[^:]{1,40}:\s*$/.test(x)).join('\n');
-const skBar = (s, c) => { const L = String(s || '').split('\n').filter(x => x.trim() && !/^\s*Штрих-?код\s*:/i.test(x)); return L.concat('Штрихкод: ' + c).join('\n'); };
+// Товар без штрихкода получает свой код магазина: 299, девять цифр времени и контрольная цифра.
+const isMan = c => /^299\d{10}$/.test(c || '');
+const newMan = () => { const b = '299' + String(Math.floor(Date.now() / 1000) - 1767225600).padStart(9, '0').slice(-9); return b + [...'0123456789'].find(d => ScanCore.valid(b + d)); };
+const barL = c => isMan(c) ? ['Код магазина', 'Дүкен коды'] : ['Штрихкод', 'Штрихкод'];
+const BARX = /^\s*(Штрих-?код|Код магазина|Дүкен коды)\s*:/i;
+const skBar = (s, c, kk) => { const L = String(s || '').split('\n').filter(x => x.trim() && !BARX.test(x)); return L.concat(barL(c)[kk ? 1 : 0] + ': ' + c).join('\n'); };
