@@ -1,0 +1,157 @@
+// Экран сканера. Порядок: код → поиск → проверка карточки → запись в магазин по кнопке.
+const CL = !!window.claude, C0 = window.JSCAN || {};
+const F0 = {c: 'food', n: '', k: '', d: '', dk: '', sp: '', sk: '', p: '', q: ''};
+let S = {v: 'start', code: '', f: {...F0}, res: [], pick: -1, own: null, msg: '', busy: '', from: '', src: [], facts: [], bad: 0}, PH = null, SHOTS = [], RUN = 0, LIVE = null;
+const AIP = CL ? AI.init() : Promise.resolve(false); // просмотрщик claude.ai отвечает не сразу
+let TT; const toast = s => { const x = $('#toast'); x.textContent = s; x.classList.add('on'); clearTimeout(TT); TT = setTimeout(() => x.classList.remove('on'), 4500); };
+const money = n => Math.round(+n || 0).toLocaleString('ru-RU') + ' ₸';
+const hist = () => ld('hist', []);
+const draft = () => sv('draft', {at: Date.now(), s: {...S, busy: '', msg: S.busy ? '' : S.msg}});
+function remember(done) { if (!S.code) return; const L = hist().filter(x => x.code != S.code); L.unshift({code: S.code, f: S.f, from: S.from, at: Date.now(), done: !!done}); sv('hist', L.slice(0, 30)); }
+/* ===== Рисунок: штрихкод и цветок жасмина ===== */
+const ART = (() => { const w = [3, 1, 2, 5, 1, 3, 1, 4, 2, 1, 5, 2, 1, 3, 4, 1, 2, 2, 5, 1, 3, 1, 4, 1, 2, 3, 1, 5, 2, 1, 3, 2]; let x = 10, s = ''; w.forEach((a, i) => { if (i % 2 == 0) s += `<rect x="${x}" y="${i % 6 ? 26 : 18}" width="${a * 3}" height="${i % 6 ? 108 : 124}"/>`; x += a * 3 + 1; }); const pet = [0, 72, 144, 216, 288].map(r => `<ellipse cx="0" cy="-21" rx="12" ry="20" transform="rotate(${r})"/>`).join(''); return `<svg class="art" viewBox="0 0 300 160" role="img" aria-label="${t('Штрихкод и цветок жасмина|Штрихкод және жасмин гүлі')}"><rect x="0" y="6" width="300" height="148" rx="16" fill="#fff"/><g fill="#2b1216">${s}</g><g transform="translate(246 100)"><circle r="46" fill="#fff"/><g fill="#fff" stroke="#c8102e" stroke-width="3">${pet}</g><circle r="9" fill="#ffc928"/></g><rect x="-4" y="76" width="308" height="5" rx="2" fill="#ffc928"/></svg>`; })();
+/* ===== Экраны ===== */
+const fileB = (l, id, cam, cls = 'o') => `<label class="b ${cls}" style="margin-top:0">${l}<input type="file" accept="image/*" ${cam ? 'capture="environment"' : ''} id="${id}" hidden></label>`;
+const V = {
+  start: () => `<div class="top">${ART}<h1>${t('Один скан. Готовая карточка.|Бір скан. Дайын карточка.')}</h1><p>${t('Наведите камеру на штрихкод. Проверьте карточку. Добавьте товар в магазин.|Камераны штрихкодқа бағыттаңыз. Карточканы тексеріңіз. Тауарды дүкенге қосыңыз.')}</p><button class="b sun" id="scan" type="button">${t('Сканировать штрихкод|Штрихкодты сканерлеу')}</button><div class="r">${fileB(t('Снять код|Кодты түсіру'), 'shot', 1)}${fileB(t('Из галереи|Галереядан'), 'gal')}</div><form class="r" id="nf"><input id="num" inputmode="numeric" maxlength="14" aria-label="${t('Цифры под кодом|Код астындағы сандар')}" placeholder="${t('Цифры под кодом|Код астындағы сандар')}"><button class="b sun fit">${t('Найти|Табу')}</button></form></div>
+${Shop.on && !Shop.in ? `<section><div class="note"><b>${t('Войдите как продавец|Сатушы ретінде кіріңіз')}</b><p>${t('Вход нужен для каталога Казахстана и для записи в магазин.|Кіру Қазақстан каталогы мен дүкенге жазу үшін керек.')}</p><button class="b o" id="tologin" type="button">${t('Войти|Кіру')}</button></div></section>` : ''}
+${hist().length ? `<section><h2>${t('Последние карточки|Соңғы карточкалар')}</h2>${hist().slice(0, 10).map((h, i) => `<button class="v" type="button" data-h="${i}">${E(h.f.n || h.f.k || t('Без названия|Атаусыз'))}<small>${E(h.code)}${h.done ? ' · ' + t('добавлен в магазин|дүкенге қосылды') : ''}</small></button>`).join('')}</section>` : ''}`,
+  login: () => `<section><h2>${t('Вход продавца|Сатушының кіруі')}</h2><p class="m">${t('Номер и пароль такие же, как в магазине «Жасмин».|Нөмір мен құпиясөз «Жасмин» дүкеніндегідей.')}</p><form id="lf"><label for="ph0">${t('Номер телефона|Телефон нөмірі')}</label><input id="ph0" type="tel" autocomplete="username" placeholder="+7"><label for="pw0">${t('Пароль|Құпиясөз')}</label><input id="pw0" type="password" autocomplete="current-password"><div class="r"><button class="b">${t('Войти|Кіру')}</button></div></form><div class="r"><button class="b o" type="button" id="back">${t('Назад|Артқа')}</button></div></section>`,
+  card: () => {
+    const f = S.f, o = S.own, cp = CL ? id => `<button type="button" data-cp="${id}">${t('Копировать|Көшіру')}</button>` : () => '';
+    const inp = (id, l, a) => `<div class="lh"><label for="${id}">${t(l)}</label>${cp(id)}</div>${a ? `<textarea id="${id}">${E(f[id])}</textarea>` : `<input id="${id}" value="${E(f[id])}">`}`;
+    return `<section><p class="m">${t('Штрихкод|Штрихкод')}</p><p class="code">${E(S.code)}</p>
+${S.busy ? `<div class="note"><span class="sp"></span>${E(S.busy)}${CL ? `<div class="r"><button class="b o" type="button" id="stop">${t('Остановить|Тоқтату')}</button></div>` : ''}</div>` : S.msg ? `<div class="note"><p>${E(S.msg)}</p></div>` : ''}
+${o ? `<div class="note ok"><b>${t('Этот товар уже есть в магазине|Бұл тауар дүкенде бар')}</b><p>${E(o.name)}</p><p>${t('Измените цену или остаток. Затем сохраните.|Бағаны немесе қалдықты өзгертіңіз. Содан кейін сақтаңыз.')}</p></div>` : ''}
+${CL && !S.busy ? `<h2>${t('Снимок упаковки|Қаптама суреті')}</h2><p class="m">${t('Снимите лицевую сторону и состав. Так поиск точнее. Можно без снимков.|Алдыңғы бетін және құрамын түсіріңіз. Сонда іздеу дәлірек. Суретсіз де болады.')}</p><div class="r">${fileB(t('Снять|Түсіру'), 'pk1', 1)}${fileB(t('Из галереи|Галереядан'), 'pk2')}</div><div class="ph">${SHOTS.map(x => `<img src="${x.u}" alt="${t('Снимок упаковки|Қаптама суреті')}">`).join('')}</div><div class="r"><button class="b" type="button" id="ask">${f.n ? t('Собрать заново|Қайта жинау') : t('Собрать карточку|Карточканы жинау')}</button></div>` : ''}
+${S.res.length > 1 ? `<h2 style="margin-top:16px">${t('Варианты|Нұсқалар')}</h2><p class="m">${t('Сравните с упаковкой. В базах бывают ошибки.|Қаптамамен салыстырыңыз. Базаларда қате болады.')}</p>${S.res.map((r, i) => `<button class="v" type="button" data-r="${i}" aria-pressed="${i == S.pick}">${E(r.title)}<small>${E(r.from)}</small></button>`).join('')}` : ''}</section>
+<section>${!CL ? `<h2>${t('Фото|Фото')}</h2><div class="r">${fileB(t('Снять товар|Тауарды түсіру'), 'pp1', 1)}${fileB(t('Из галереи|Галереядан'), 'pp2')}</div><div class="ph">${PH ? `<img src="${PH.u}" alt="${t('Фото товара|Тауар фотосы')}">` : o && o.photo_url ? `<img src="${E(o.photo_url)}" alt="${t('Фото товара|Тауар фотосы')}" referrerpolicy="no-referrer">` : ''}</div>` : ''}
+${!CL ? `<div class="r"><div><label for="p">${t('Цена, ₸|Бағасы, ₸')}</label><input id="p" inputmode="decimal" value="${E(f.p)}"></div><div><label for="q">${t('Количество|Саны')}</label><input id="q" inputmode="numeric" value="${E(f.q)}"></div></div>` : ''}
+<label for="c">${t('Категория|Санат')}</label><select id="c">${ALLC.map(c => `<option value="${c.id}" ${c.id == f.c ? 'selected' : ''}>${E(t(c.n))}</option>`).join('')}</select>
+${inp('n', 'Название (рус.)|Атауы (орыс.)')}${!CL && !o ? `<div class="r"><button class="b o" type="button" id="byname">${t('Найти описание по названию|Сипаттаманы атауы бойынша табу')}</button></div>` : ''}${inp('k', 'Название (қаз.)|Атауы (қаз.)')}${inp('d', 'Описание (рус.)|Сипаттама (орыс.)', 1)}${inp('dk', 'Описание (қаз.)|Сипаттама (қаз.)', 1)}${inp('sp', 'Характеристики (рус.)|Сипаттамалары (орыс.)', 1)}${inp('sk', 'Характеристики (қаз.)|Сипаттамалары (қаз.)', 1)}
+${!CL ? `<div class="r"><button class="b o" type="button" id="trn">${t('Перевести на казахский|Қазақшаға аудару')}</button></div>` : ''}
+${S.from ? `<p class="m">${t('Источник|Дереккөз')}: ${E(S.from)}</p>` : ''}
+${S.facts.length ? `<h2 style="margin-top:16px">${t('Откуда факты|Деректер қайдан')}</h2><ul class="src">${S.facts.map(x => `<li>${E(x.k)}: ${E(x.v)}<br><small>${x.src == 'pack' ? t('с упаковки|қаптамадан') : /^https:\/\//.test(x.url || '') ? `<a href="${E(x.url)}" target="_blank" rel="noopener">${E(x.url.split('/')[2])}</a>` : t('из интернета, страница не указана|интернеттен, бет көрсетілмеген')}</small></li>`).join('')}</ul>` : ''}
+${S.src.length ? `<h2 style="margin-top:16px">${t('Страницы поиска|Іздеу беттері')}</h2><ul class="src">${S.src.map(x => `<li><a href="${E(x.url)}" target="_blank" rel="noopener">${E(x.title || x.url)}</a></li>`).join('')}</ul>` : ''}
+${!CL && C0.CLAUDE && !o ? `<div class="r"><a class="b o" target="_blank" rel="noopener" href="${E(C0.CLAUDE + '#c' + S.code)}">${t('Собрать описание с Claude|Сипаттаманы Claude-пен жинау')}</a></div>` : ''}</section>
+<div class="bar">${CL ? (C0.APP ? `<a class="b" id="move" target="_blank" rel="noopener" href="#">${t('Перенести в магазин|Дүкенге жіберу')}</a>` : `<button class="b" type="button" id="cpall">${t('Скопировать карточку|Карточканы көшіру')}</button>`) : `<button class="b" type="button" id="save" ${S.busy ? 'disabled' : ''}>${o ? t('Сохранить изменения|Өзгерістерді сақтау') : t('Добавить в магазин|Дүкенге қосу')}</button>`}<div class="r"><button class="b o" type="button" id="next">${t('Сканировать следующий|Келесісін сканерлеу')}</button></div></div>`;
+  }
+};
+const link = () => C0.APP + '#card=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({code: S.code, c: S.f.c, n: S.f.n, k: S.f.k, d: S.f.d, dk: S.f.dk, sp: S.f.sp, sk: S.f.sk})))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function draw(top) {
+  const y = scrollY; $('#v').innerHTML = (V[S.v] || V.start)(); $('#hd').innerHTML = (Shop.in ? `<button type="button" id="exit">${t('Выйти|Шығу')}</button>` : '') + `<button type="button" id="lng">${lang == 'ru' ? 'ҚАЗ' : 'РУС'}</button>`; document.documentElement.lang = lang;
+  const mv = $('#move'); if (mv) mv.href = link(); scrollTo(0, top ? 0 : y);
+}
+const go = v => { S.v = v; draw(1); };
+const read = () => { ['c', 'n', 'k', 'd', 'dk', 'sp', 'sk', 'p', 'q'].forEach(i => { const e = $('#' + i); if (e && S.v == 'card') S.f[i] = e.value; }); };
+/* ===== Камера и снимок ===== */
+function closeCam() { if (LIVE) LIVE.stop(); LIVE = null; $('#cam').hidden = true; }
+async function openCam() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast(t('Живая камера здесь не работает. Нажмите «Снять код».|Тікелей камера мұнда жұмыс істемейді. «Кодты түсіру» түймесін басыңыз.'));
+  $('#cam').hidden = false; $('#camt').textContent = t('Наведите рамку на штрихкод|Жақтауды штрихкодқа бағыттаңыз'); $('#camx').textContent = t('Закрыть|Жабу'); $('#caml').textContent = t('Свет|Жарық'); $('#caml').hidden = true;
+  try { const l = await ScanCore.live($('#vid'), c => { LIVE = null; $('#cam').hidden = true; got(c); }); if ($('#cam').hidden) return l.stop(); LIVE = l; let on = false; if (l.torch) { $('#caml').hidden = false; $('#caml').onclick = () => l.torch(on = !on).catch(() => {}); } }
+  catch (e) { console.warn(e); closeCam(); toast(e && e.name == 'NotAllowedError' ? t('Доступ к камере закрыт. Разрешите камеру или нажмите «Снять код».|Камераға рұқсат жоқ. Рұқсат беріңіз немесе «Кодты түсіру» түймесін басыңыз.') : t('Живая камера не открылась. Нажмите «Снять код».|Тікелей камера ашылмады. «Кодты түсіру» түймесін басыңыз.')); }
+}
+const shrink = (file, max = 1000) => new Promise((ok, no) => { const u = URL.createObjectURL(file), i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(i.naturalWidth * k)); c.height = Math.max(1, Math.round(i.naturalHeight * k)); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? ok({b, u: URL.createObjectURL(b)}) : no(), 'image/jpeg', .84); }; i.onerror = () => { URL.revokeObjectURL(u); no(); }; i.src = u; });
+async function shot(f) { toast(t('Читаю код…|Код оқылуда…')); let c = ''; try { c = await ScanCore.image(f); } catch (e) {} c ? got(c) : toast(t('Код не прочитан. Снимите ближе и ровнее или введите цифры.|Код оқылмады. Жақынырақ әрі түзу түсіріңіз немесе сандарды енгізіңіз.')); }
+/* ===== Поиск ===== */
+function got(c) {
+  c = ScanCore.norm(c); if (!ScanCore.valid(c)) return toast(t('В коде ошибка. Проверьте цифры.|Кодта қате бар. Сандарды тексеріңіз.'));
+  $('#toast').classList.remove('on'); RUN++; PH = null; SHOTS = []; S = {v: 'card', code: c, f: {...F0, sp: 'Штрихкод: ' + c, sk: 'Штрихкод: ' + c}, res: [], pick: -1, own: null, msg: '', busy: '', from: '', src: [], facts: [], bad: 0}; draw(1);
+  if (CL) { draft(); return; } look();
+}
+async function look() {
+  const n = ++RUN, c = S.code; S.busy = t('Ищу товар в базах…|Тауар базалардан ізделуде…'); draw(); NETBAD = 0; let nctBad = false;
+  const [own, p, nct] = await Promise.all([Shop.in ? Shop.find(c).catch(() => null) : null, ScanCore.own(c) ? null : byCode(c), Shop.in && !ScanCore.own(c) ? Shop.nct(c).then(j => skNames(j.items || [])).catch(e => { console.warn(e); nctBad = true; return null; }) : null]);
+  if (n != RUN) return; read(); S.busy = '';
+  if (own) { S.own = own; S.f = {c: own.category, n: own.name || '', k: own.name_kk || '', d: own.description || '', dk: own.description_kk || '', sp: own.specs || '', sk: own.specs_kk || '', p: String(+own.price), q: String(own.stock)}; draft(); return draw(); }
+  const kk = nct && nct.kk[0] || '', L = [];
+  if (p) L.push({kind: 'off', src: p._src, code: c, title: [p.product_name_ru || p.product_name || c, p.quantity].filter(Boolean).join(', '), brand: p.brands || '', qty: p.quantity || '', from: p._src[3], kk, nct: nct && nct.ru[0]});
+  if (nct) (nct.ru.length ? nct.ru.slice(0, p ? 3 : 5) : nct.kk.slice(0, 1)).forEach(x => L.push({kind: 'nct', title: x, kk, from: t('Национальный каталог товаров РК|ҚР Ұлттық тауарлар каталогы')}));
+  S.res = L; if (L.length) return pick(0);
+  S.msg = ScanCore.own(c) ? t('Это внутренний код магазина. В интернете его нет. Заполните карточку сами.|Бұл дүкеннің ішкі коды. Интернетте ол жоқ. Карточканы өзіңіз толтырыңыз.') : NETBAD >= OFF.length ? t('Базы не ответили. Проверьте интернет и сканируйте снова.|Базалар жауап бермеді. Интернетті тексеріп, қайта сканерлеңіз.') : t('Кода нет в базах. Введите название. Штрихкод уже в характеристиках.|Код базаларда жоқ. Атауын енгізіңіз. Штрихкод сипаттамаларда тұр.');
+  if (nctBad) S.msg += ' ' + t('Каталог Казахстана не ответил.|Қазақстан каталогы жауап бермеді.'); draft(); draw();
+}
+async function pick(i) {
+  const r = S.res[i], n = ++RUN; if (!r) return; read(); S.pick = i; S.busy = t('Заполняю карточку…|Карточка толтырылуда…'); draw(); let o;
+  try {
+    if (r.kind == 'nct') { const k = fKind(r.title); o = {name: r.title, d: r.title + '.', sp: k ? k[4].split(';').map(x => x + ': ' + fVal(r.title, x)) : [], cat: k ? k[3] : S.f.c}; }
+    else { o = await findData(r, S.f.n || r.title); if (r.byname) o.name = S.f.n; if (r.nct && !has(o.name)) { o.name = r.nct; o.d = r.nct + '.'; } }
+  } catch (e) { console.error(e); if (n == RUN) { S.busy = ''; S.msg = t('Источник не ответил. Выберите другой вариант.|Дереккөз жауап бермеді. Басқа нұсқаны таңдаңыз.'); draw(); } return; }
+  if (n != RUN) return; read(); const f = S.f; f.n = o.name || f.n; f.d = o.d || f.d; f.sp = skBar((o.sp || []).join('\n'), S.code); if (o.cat && ALLC.some(c => c.id == o.cat)) f.c = o.cat; f.k = r.kk || ''; f.dk = ''; f.sk = '';
+  S.from = r.from; S.msg = r.kind == 'nct' ? t('Каталог даёт только название. Остальное заполните по упаковке.|Каталог тек атауын береді. Қалғанын қаптамадан толтырыңыз.') : t('Сравните текст с упаковкой.|Мәтінді қаптамамен салыстырыңыз.'); await kaz(n);
+}
+// Казахский текст переводит бесплатный сервис. Название из каталога не заменяется.
+async function kaz(n, force) {
+  const f = S.f; S.busy = t('Перевожу на казахский…|Қазақшаға аударылуда…'); draw(); let ok = true;
+  const out = {}, was = {}; for (const [a, b] of [['n', 'k'], ['d', 'dk'], ['sp', 'sk']]) if (f[a] && (force || !f[b])) { was[b] = f[b]; try { out[b] = await tr(f[a], 'ru', 'kk'); if (n != RUN) return; } catch (e) { ok = false; } }
+  if (n != RUN) return; read(); for (const b in out) if (f[b] === was[b]) f[b] = out[b]; // текст, который продавец ввёл за это время, остаётся
+  if (!f.sk) f.sk = 'Штрихкод: ' + S.code; S.busy = ''; if (!ok) S.msg += ' ' + t('Перевод не получен. Введите казахский текст сами.|Аударма алынбады. Қазақша мәтінді өзіңіз енгізіңіз.'); draft(); draw();
+}
+async function byName() {
+  read(); const q = S.f.n.trim(); if (!q) return toast(t('Введите название.|Атауын енгізіңіз.')); const n = ++RUN; S.busy = t('Ищу описание…|Сипаттама ізделуде…'); draw(); let r; try { r = await findAll(q); } catch (e) { r = {list: [], ok: false}; } if (n != RUN) return; read(); S.busy = '';
+  const nm1 = {wd: 'Викиданные', wp: 'Википедия', tpl: t('список характеристик|сипаттамалар тізімі')}; S.res = r.list.map(x => ({...x, byname: 1, from: [x.brand, x.src ? x.src[3] : nm1[x.kind]].filter(Boolean).join(' · ')})); S.pick = -1;
+  S.msg = r.list.length ? t('Выберите подходящий вариант.|Сәйкес нұсқаны таңдаңыз.') : r.ok ? t('Описание не найдено. Заполните карточку по упаковке.|Сипаттама табылмады. Карточканы қаптамадан толтырыңыз.') : t('Нет связи с источниками.|Дереккөздермен байланыс жоқ.');
+  if (S.res.length == 1) S.res.push({kind: 'keep', title: q, from: t('оставить как есть|өзгеріссіз қалдыру')}); draft(); draw();
+}
+/* ===== Claude ===== */
+const ERR = c => ({not_granted: 'Доступ к Claude не разрешён. Откройте страницу снова и нажмите «Разрешить».', rate_limited: 'Лимит Claude закончился. Попробуйте позже.', no_web: 'Поиск в интернете здесь выключен. Снимите упаковку.', session_expired: 'Войдите в Claude снова.', image_rejected: 'Снимок не подходит. Сделайте другой.', images_unavailable: 'Снимки здесь не работают. Нажмите «Собрать карточку» без снимка.', invalid_json: 'Ответ получен не полностью. Нажмите кнопку ещё раз.', sampling_disabled: 'Claude недоступен для этого аккаунта.'})[c] || 'Поиск не удался. Нажмите кнопку ещё раз.';
+async function ask() {
+  read(); const n = ++RUN, c = S.code; S.msg = ''; S.busy = 'Открываю поиск…'; draw(); if (!(await AIP)) { if (n != RUN) return; read(); S.busy = ''; S.msg = 'Поиск с Claude здесь недоступен. Откройте страницу на claude.ai и войдите в свой аккаунт.'; return draw(); } if (n != RUN) return;
+  try {
+    const {j, pack, sources} = await AI.card(c, SHOTS.map(x => x.b), k => { if (n != RUN) return; read(); S.busy = k == 'pack' ? 'Читаю упаковку…' : 'Ищу товар в интернете. Это занимает до двух минут.'; draw(); });
+    if (n != RUN) return; read(); S.busy = ''; const s = (v, m) => String(v ?? '').trim().slice(0, m), L = (Array.isArray(j.specs) ? j.specs : []).filter(x => x && s(x.k_ru, 60) && s(x.v_ru, 600)).slice(0, 25), pc = pack && ScanCore.norm(pack.code);
+    S.src = sources.map(x => ({url: s(x.url, 500), title: s(x.title, 160)}));
+    if (!j.found && !pack) { S.msg = 'Товар не найден. ' + s(j.note, 300) + ' Снимите упаковку и нажмите кнопку ещё раз.'; draft(); return draw(); }
+    const f = S.f; f.n = s(j.name_ru, 200) || s(pack && pack.name, 200) || f.n; f.k = s(j.name_kk, 200) || f.k; f.d = s(j.desc_ru, 3000); f.dk = s(j.desc_kk, 3000); if (ALLC.some(x => x.id == j.cat)) f.c = j.cat;
+    const R = L.length ? L : (pack && pack.facts || []).filter(x => x && x.k && x.v).map(x => ({k_ru: s(x.k, 60), v_ru: s(x.v, 600), src: 'pack'}));
+    f.sp = skBar(R.map(x => s(x.k_ru, 60) + ': ' + s(x.v_ru, 600)).join('\n'), c); f.sk = skBar(R.filter(x => x.k_kk && x.v_kk).map(x => s(x.k_kk, 60) + ': ' + s(x.v_kk, 600)).join('\n'), c);
+    S.facts = R.map(x => ({k: s(x.k_ru, 60), v: s(x.v_ru, 600), src: x.src == 'pack' && pack ? 'pack' : 'web', url: s(x.url, 500)})); S.from = pack ? 'упаковка и поиск Claude' : 'поиск Claude';
+    S.msg = pc && ScanCore.valid(pc) && pc != c ? 'На снимке другой штрихкод: ' + pc + '. Проверьте товар.' : !j.found ? 'В интернете товар не найден. Карточка собрана только по упаковке.' : j.sure == 'high' ? 'Карточка готова. Сравните её с упаковкой.' : 'Совпадение неточное. Проверьте каждую строку. ' + s(j.note, 300);
+    remember(); draft(); draw();
+  } catch (e) { if (n != RUN) return; read(); S.busy = ''; console.warn(e); S.msg = e && e.code == 'cancelled' ? 'Поиск остановлен.' : ERR(e && e.code); draw(); }
+}
+/* ===== Запись в магазин ===== */
+const num = s => { const v = String(s).replace(/\s/g, '').replace(',', '.'); return /^\d+(\.\d+)?$/.test(v) ? +v : NaN; };
+let SAVING = false;
+async function save() {
+  read(); if (SAVING) return; if (!Shop.in) { draft(); S.back = 'card'; toast(t('Войдите как продавец. Карточка сохранится.|Сатушы ретінде кіріңіз. Карточка сақталады.')); return go('login'); }
+  const f = S.f, p = num(f.p), q = f.q.trim() === '' ? NaN : num(f.q); if (!f.n.trim() && !f.k.trim()) return toast(t('Введите название.|Атауын енгізіңіз.')); if (!(p > 0)) return toast(t('Укажите цену.|Бағасын көрсетіңіз.')); if (!Number.isInteger(q)) return toast(t('Укажите количество целым числом.|Санын бүтін санмен көрсетіңіз.'));
+  SAVING = true; const b = $('#save'); b.disabled = true; b.innerHTML = `<span class="sp"></span>${t('Сохраняю…|Сақталуда…')}`;
+  try {
+    // Второй раз один и тот же код не создаёт второй товар.
+    if (!S.own) { const e = await Shop.find(S.code); if (e) S.own = e; }
+    const row = {category: f.c, name: (f.n || f.k).trim(), name_kk: f.k.trim() || null, description: f.d.trim() || null, description_kk: f.dk.trim() || null, specs: skBar(skFull(f.sp), S.code), specs_kk: skBar(skFull(f.sk), S.code), price: p, stock: q};
+    if (PH) { if (!PH.url) PH.url = await Shop.upload(PH.b); row.photo_url = PH.url; row.photo_credit = null; }
+    if (S.own) await Shop.edit(S.own.id, row); else await Shop.add({...row, emoji: EM[f.c], is_new: false, is_new_year: false, festival: false, rating: 0});
+    remember(1); sv('draft', null); const was = !!S.own; S = {...S, v: 'start', code: ''}; PH = null; go('start'); toast(was ? t('Изменения сохранены в магазине.|Өзгерістер дүкенде сақталды.') : t('Товар добавлен в магазин.|Тауар дүкенге қосылды.'));
+  } catch (e) { console.error(e); if (!Shop.in) { S.back = 'card'; toast(t('Вход устарел. Войдите снова.|Кіру мерзімі өтті. Қайта кіріңіз.')); go('login'); } else { draw(); toast(/row-level|permission|role/i.test(e.message) ? t('Нет прав на запись.|Жазуға құқық жоқ.') : t('Товар не сохранён. Проверьте интернет и нажмите снова.|Тауар сақталмады. Интернетті тексеріп, қайта басыңыз.')); } }
+  finally { SAVING = false; }
+}
+async function login() {
+  let d = $('#ph0').value.replace(/\D/g, ''); if (d.length == 11 && d[0] == '8') d = '7' + d.slice(1); if (d.length == 10) d = '7' + d; const w = $('#pw0').value; if (d.length != 11 || !w) return toast(t('Введите номер и пароль.|Нөмір мен құпиясөзді енгізіңіз.')); const b = $('#lf button'); b.disabled = true;
+  try { await Shop.login(d, w); go(S.back || 'start'); if (S.back == 'card' && !S.res.length && !S.f.n) look(); S.back = ''; } catch (e) { b.disabled = false; toast(e.message == 'wrong' ? t('Неверный номер или пароль.|Нөмір немесе құпиясөз қате.') : e.message == 'role' ? t('Этот номер не продавец.|Бұл нөмір сатушы емес.') : t('Нет связи с магазином.|Дүкенмен байланыс жоқ.')); }
+}
+const copy = async (x, m1) => { try { await navigator.clipboard.writeText(x); toast(m1); } catch (e) { toast(t('Копирование не сработало. Выделите текст сами.|Көшіру болмады. Мәтінді өзіңіз белгілеңіз.')); } };
+/* ===== События ===== */
+document.addEventListener('click', e => {
+  const b = e.target.closest('button,a'); if (!b) return; const d = b.dataset, id = b.id;
+  if (d.h !== undefined) { const h = hist()[+d.h]; if (!h) return; if (!CL) return got(h.code); S = {v: 'card', code: h.code, f: {...F0, ...h.f}, res: [], pick: -1, own: null, msg: '', busy: '', from: h.from || '', src: [], facts: [], bad: 0}; SHOTS = []; return draw(1); }
+  if (d.r !== undefined) { const r = S.res[+d.r]; if (r && r.kind == 'keep') { S.res = []; S.msg = ''; read(); return draw(); } return pick(+d.r); }
+  if (d.cp) { read(); return copy(S.f[d.cp], t('Скопировано.|Көшірілді.')); }
+  const A = {scan: openCam, next: () => { read(); remember(hist().some(h => h.code == S.code && h.done)); RUN++; AI.stop(); sv('draft', null); go('start'); }, camx: closeCam, tologin: () => { S.back = 'start'; go('login'); }, back: () => { go(S.back || 'start'); }, save, ask, stop: () => { AI.stop(); }, byname: byName, trn: () => { read(); kaz(++RUN, true); }, exit: () => { Shop.out(); go('start'); }, lng: () => { read(); lang = lang == 'ru' ? 'kk' : 'ru'; sv('lang', lang); draw(); }, cpall: () => { read(); const f = S.f; copy([f.n, f.k, f.d, f.dk, f.sp, f.sk].filter(Boolean).join('\n\n'), t('Карточка скопирована.|Карточка көшірілді.')); }, move: () => { read(); b.href = link(); }}[id]; if (A) A();
+});
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id == 'nf') got($('#num').value); if (e.target.id == 'lf') login(); });
+document.addEventListener('change', async e => { const x = e.target; if (x.type != 'file') { if (S.v == 'card') { read(); draft(); } return; } const f = x.files[0], id = x.id; x.value = ''; if (!f) return; if (id == 'shot' || id == 'gal') return shot(f); try { const r = await shrink(f, id[1] == 'k' ? 1600 : 1000); read(); if (id[1] == 'k') { SHOTS.push(r); SHOTS = SHOTS.slice(-3); } else PH = r; draw(); } catch (er) { toast(t('Этот формат фото не открывается. Выберите JPG или PNG.|Бұл фото пішімі ашылмайды. JPG немесе PNG таңдаңыз.')); } });
+document.addEventListener('input', e => { if (S.v == 'card' && e.target.type != 'file') { read(); draft(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) closeCam(); });
+/* ===== Запуск: код или карточка из ссылки, черновик ===== */
+function hash() {
+  const h = location.hash, a = h.match(/^#c(\d{8,14})$/), b = !CL && h.match(/^#card=([\w-]{8,24000})$/); if (!a && !b) return false; if (!CL) history.replaceState(null, '', location.pathname);
+  if (a) { got(a[1]); return true; }
+  try { const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b[1].replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0)))), s = (v, n) => String(v ?? '').slice(0, n), code = ScanCore.norm(c.code); if (!ScanCore.valid(code)) throw 0; RUN++; PH = null; S = {v: 'card', code, f: {...F0, c: ALLC.some(x => x.id == c.c) ? c.c : 'food', n: s(c.n, 200), k: s(c.k, 200), d: s(c.d, 3000), dk: s(c.dk, 3000), sp: skBar(s(c.sp, 3000), code), sk: skBar(s(c.sk, 3000), code)}, res: [], pick: -1, own: null, msg: t('Карточка получена от Claude. Проверьте её. Добавьте фото, цену и количество.|Карточка Claude-тен алынды. Тексеріңіз. Фото, баға және санын қосыңыз.'), busy: '', from: 'Claude', src: [], facts: [], bad: 0}; draft(); draw(1); return true; }
+  catch (e) { toast(t('Карточка в ссылке повреждена.|Сілтемедегі карточка бүлінген.')); return false; }
+}
+addEventListener('hashchange', hash);
+if (!hash()) { const d = ld('draft', null); if (d && d.s && d.s.code && Date.now() - d.at < 36e5) { S = {...S, ...d.s, v: 'card', busy: ''}; draw(1); toast(t('Черновик открыт снова.|Жоба қайта ашылды.')); } else draw(1); }
+if (!CL &&  'serviceWorker' in navigator && /^https:$|^http:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});

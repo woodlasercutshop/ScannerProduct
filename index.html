@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Сканер Жасмин</title>
+<meta name="claude:search" content="Сканер штрихкодов для карточек товара. Человек наводит камеру на код или снимает упаковку, страница ищет товар и заполняет карточку на русском и казахском. Красный экран с рисунком штрихкода и белая форма.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c8102e">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Сканер">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><b>Сканер Жасмин</b><span id="hd"></span></header>
+<main id="v"><p class="wait">Открываю сканер…</p></main>
+<div id="cam" hidden><video id="vid" playsinline muted></video><i></i><p id="camt" role="status"></p><div><button id="camx" type="button"></button><button id="caml" type="button" hidden></button></div></div>
+<div id="toast" role="status"></div>
+<script src="config.js"></script><script src="lib.js"></script><script src="find.js"></script><script src="names.js"></script><script src="scancore.js"></script><script src="shop.js"></script><script src="ai.js"></script><script src="app.js"></script>
+</body></html>
