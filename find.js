@@ -21,7 +21,8 @@ const fRest = (q, k) => k ? fToks(q).filter(w => !fHit(w, k[1] + ' ' + k[2]) && 
 const fNums = q => (fNorm(q).match(/(^|\s)\d{1,4}(?=\s|$)(?!\s*(кг|г|гр|л|мл|шт|см|мм|вт|w|ml|g|kg|гб|gb)(\s|$))/g) || []).map(x => x.trim());
 // Оценка: совпали марка и модель; лишние слова и другой номер модели уменьшают оценку
 function fRate(q, k, title, more = '') { const R = fRest(q, k), T = R.length ? R : fToks(q), all = title + ' ' + more; if (!T.length) return 0; let v = T.filter(w => fHit(w, all)).length / T.length; const N = fNums(q); if (N.length && !N.every(n => fNorm(title).split(' ').includes(n))) v -= .35; return v - Math.min(.2, fToks(title).filter(w => !fHit(w, q)).length * .03); }
-const fQty = q => { const m1 = fNorm(q).match(/(\d+(?:[.,]\d+)?)\s*(кг|гр|г|мл|л)(?=\s|$)/); return m1 ? m1[1].replace('.', ',') + ' ' + (m1[2] == 'гр' ? 'г' : m1[2]) : ''; };
+// Запятая нужна: «0,9 л» не равно «9 л».
+const fQty = q => { const m1 = fUnit(String(q || '').toLowerCase().replace(/(\d)\s*[.,]\s*(?=\d)/g, '$1.').replace(/(^|\s)0\s+(?=\d+\s*(?:л|кг|l|kg)(?![а-яёa-z]))/g, '$10.')).match(/(?:^|[^\d.])(\d+(?:\.\d+)?)\s*(кг|гр|г|мл|л)(?![а-яёa-z])/); return m1 ? m1[1].replace('.', ',') + ' ' + (m1[2] == 'гр' ? 'г' : m1[2]) : ''; };
 const fUnit = s => String(s || '').replace(/℮/g, '').replace(/(\d)\s*kg\b/i, '$1 кг').replace(/(\d)\s*(g|gr|gm)\b/i, '$1 г').replace(/(\d)\s*ml\b/i, '$1 мл').replace(/(\d)\s*l\b/i, '$1 л').replace(/(\d)\s*(кг|г|мл|л)\b/, '$1 $2').trim();
 // Числа из названия попадают в характеристики: «28 см» -> Диаметр, «50x70» -> Размер
 function fVal(q, label) { const n = fNorm(q), l = fNorm(label), g = x => ((n.match(x) || [])[1] || '').replace(/(\d)\.(\d)/, '$1,$2'); let v;
