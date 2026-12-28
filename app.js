@@ -5,37 +5,50 @@ let S = {v: 'start', code: '', f: {...F0}, res: [], pick: -1, own: null, msg: ''
 const AIP = CL ? AI.init() : Promise.resolve(false); // просмотрщик claude.ai отвечает не сразу
 let TT; const toast = s => { const x = $('#toast'); x.textContent = s; x.classList.add('on'); clearTimeout(TT); TT = setTimeout(() => x.classList.remove('on'), 4500); };
 const money = n => Math.round(+n || 0).toLocaleString('ru-RU') + ' ₸';
-const hist = () => ld('hist', []);
-const draft = () => sv('draft', {at: Date.now(), s: {...S, busy: '', msg: S.busy ? '' : S.msg}});
-function remember(done) { if (!S.code) return; const L = hist().filter(x => x.code != S.code); L.unshift({code: S.code, f: S.f, from: S.from, at: Date.now(), done: !!done}); sv('hist', L.slice(0, 30)); }
+// Карточки одного магазина не видны в другом.
+const here = x => (x.st || 'jasmin') == Shop.id, hist = () => ld('hist', []).filter(here);
+const draft = () => sv('draft', {at: Date.now(), st: Shop.id, s: {...S, busy: '', msg: S.busy ? '' : S.msg}});
+function remember(done) { if (!S.code) return; const L = ld('hist', []).filter(x => x.code != S.code || !here(x)); L.unshift({st: Shop.id, code: S.code, f: S.f, from: S.from, at: Date.now(), done: !!done}); sv('hist', L.slice(0, 60)); }
+/* ===== Магазин и его разделы ===== */
+let LG = null, CT = {}; // LG — магазин, в который входит продавец
+const catsOf = () => Shop.ck == 'c' ? ALLC : CT[Shop.id] || [];
+async function loadCats() { const id = Shop.id; if (CL || Shop.ck == 'c' || CT[id]) return; try { CT[id] = await Shop.cur.cats(); if (id == Shop.id && S.v == 'card') { read(); draw(); } } catch (e) { console.warn(e); } }
+const stores = () => Shop.list.length > 1 ? `<h2>${t('Магазин|Дүкен')}</h2><div class="st" role="group" aria-label="${t('Магазин|Дүкен')}">${Shop.list.map(x => `<button type="button" data-st="${x.id}" aria-pressed="${x.id == Shop.id}">${E(x.name)}<small>${x.in ? t('вход выполнен|кірдіңіз') : t('нужен вход|кіру керек')}</small></button>`).join('')}</div>` : '';
+function setStore(id) {
+  if (id == Shop.id) return; read(); const had = S.own; Shop.set(id); loadCats(); if (S.v != 'card') return draw();
+  // Цена, остаток и товар другого магазина сюда не переходят.
+  if (had) return got(S.code); S.f.p = S.f.q = ''; S.own = null; draft(); draw(); ownCheck();
+}
+async function ownCheck() { const c = S.code, id = Shop.id; if (!Shop.in) return; const o = await Shop.cur.find(c).catch(() => null); if (!o || S.code != c || Shop.id != id || S.v != 'card') return; RUN++; S.busy = ''; mine(o); }
+function mine(o) { S.own = o; const f = Shop.cur.form(o); S.ph = f.photo; delete f.photo; S.f = {...F0, ...f}; S.msg = ''; draft(); draw(); }
 /* ===== Рисунок: прочитанный штрихкод ===== */
 const ART = (() => { const w = [3, 1, 2, 5, 1, 3, 1, 4, 2, 1, 5, 2, 1, 3, 4, 1, 2, 2, 5, 1, 3, 1, 4, 1, 2, 3, 1, 5, 2, 1, 3, 2]; let x = 10, s = ''; w.forEach((a, i) => { if (i % 2 == 0) s += `<rect x="${x}" y="${i % 6 ? 26 : 18}" width="${a * 3}" height="${i % 6 ? 108 : 124}"/>`; x += a * 3 + 1; }); return `<svg class="art" viewBox="0 0 300 160" role="img" aria-label="${t('Штрихкод прочитан|Штрихкод оқылды')}"><rect x="0" y="6" width="300" height="148" rx="16" fill="#fff"/><g fill="#2b1216">${s}</g><g transform="translate(246 100)"><circle r="46" fill="#fff"/><circle r="37" fill="#c8102e"/><path d="M-17 1 -5 13 18 -12" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g><rect x="-4" y="76" width="308" height="5" rx="2" fill="#ffc928"/></svg>`; })();
 /* ===== Экраны ===== */
 const fileB = (l, id, cam, cls = 'o') => `<label class="b ${cls}" style="margin-top:0">${l}<input type="file" accept="image/*" ${cam ? 'capture="environment"' : ''} id="${id}" hidden></label>`;
 const V = {
   start: () => `<div class="top">${ART}<h1>${t('Один скан. Готовая карточка.|Бір скан. Дайын карточка.')}</h1><p>${t('Наведите камеру на штрихкод. Проверьте карточку. Добавьте товар в магазин.|Камераны штрихкодқа бағыттаңыз. Карточканы тексеріңіз. Тауарды дүкенге қосыңыз.')}</p><button class="b sun" id="scan" type="button">${t('Сканировать штрихкод|Штрихкодты сканерлеу')}</button><div class="r">${fileB(t('Снять код|Кодты түсіру'), 'shot', 1)}${fileB(t('Из галереи|Галереядан'), 'gal')}</div><form class="r" id="nf"><input id="num" inputmode="numeric" maxlength="14" aria-label="${t('Цифры под кодом|Код астындағы сандар')}" placeholder="${t('Цифры под кодом|Код астындағы сандар')}"><button class="b sun fit">${t('Найти|Табу')}</button></form></div>
-${Shop.on && !Shop.in ? `<section><div class="note"><b>${t('Войдите как продавец|Сатушы ретінде кіріңіз')}</b><p>${t('Вход нужен для каталога Казахстана и для записи в магазин.|Кіру Қазақстан каталогы мен дүкенге жазу үшін керек.')}</p><button class="b o" id="tologin" type="button">${t('Войти|Кіру')}</button></div></section>` : ''}
+${Shop.on ? `<section>${stores()}${!Shop.in ? `<div class="note"><b>${t('Войдите как продавец|Сатушы ретінде кіріңіз')}: ${E(Shop.cur.name)}</b><p>${t('Вход нужен для записи в этот магазин.|Кіру осы дүкенге жазу үшін керек.')}</p><button class="b o" id="tologin" type="button">${t('Войти|Кіру')}</button></div>` : ''}${!Shop.kz && Shop.kzName && Shop.ck != 'c' ? `<p class="m">${t('Каталог Казахстана открывает вход в магазин|Қазақстан каталогын мына дүкенге кіру ашады')} «${E(Shop.kzName)}».</p>` : ''}</section>` : ''}
 ${hist().length ? `<section><h2>${t('Последние карточки|Соңғы карточкалар')}</h2>${hist().slice(0, 10).map((h, i) => `<button class="v" type="button" data-h="${i}">${E(h.f.n || h.f.k || t('Без названия|Атаусыз'))}<small>${E(h.code)}${h.done ? ' · ' + t('добавлен в магазин|дүкенге қосылды') : ''}</small></button>`).join('')}</section>` : ''}`,
-  login: () => `<section><h2>${t('Вход продавца|Сатушының кіруі')}</h2><p class="m">${t('Номер и пароль такие же, как в магазине «Жасмин».|Нөмір мен құпиясөз «Жасмин» дүкеніндегідей.')}</p><form id="lf"><label for="ph0">${t('Номер телефона|Телефон нөмірі')}</label><input id="ph0" type="tel" autocomplete="username" placeholder="+7"><label for="pw0">${t('Пароль|Құпиясөз')}</label><input id="pw0" type="password" autocomplete="current-password"><div class="r"><button class="b">${t('Войти|Кіру')}</button></div></form><div class="r"><button class="b o" type="button" id="back">${t('Назад|Артқа')}</button></div></section>`,
+  login: () => `<section><h2>${t('Вход продавца|Сатушының кіруі')}</h2><p class="m">${t('Номер и пароль такие же, как в магазине|Нөмір мен құпиясөз мына дүкендегідей:')} «${E(LG.name)}».</p><form id="lf"><label for="ph0">${t('Номер телефона|Телефон нөмірі')}</label><input id="ph0" type="tel" autocomplete="username" placeholder="+7"><label for="pw0">${t('Пароль|Құпиясөз')}</label><input id="pw0" type="password" autocomplete="current-password"><div class="r"><button class="b">${t('Войти|Кіру')}</button></div></form><div class="r"><button class="b o" type="button" id="back">${t('Назад|Артқа')}</button></div></section>`,
   card: () => {
     const f = S.f, o = S.own, cp = CL ? id => `<button type="button" data-cp="${id}">${t('Копировать|Көшіру')}</button>` : () => '';
     const inp = (id, l, a) => `<div class="lh"><label for="${id}">${t(l)}</label>${cp(id)}</div>${a ? `<textarea id="${id}">${E(f[id])}</textarea>` : `<input id="${id}" value="${E(f[id])}">`}`;
     return `<section><p class="m">${t('Штрихкод|Штрихкод')}</p><p class="code">${E(S.code)}</p>
 ${S.busy ? `<div class="note"><span class="sp"></span>${E(S.busy)}${CL ? `<div class="r"><button class="b o" type="button" id="stop">${t('Остановить|Тоқтату')}</button></div>` : ''}</div>` : S.msg ? `<div class="note"><p>${E(S.msg)}</p></div>` : ''}
-${o ? `<div class="note ok"><b>${t('Этот товар уже есть в магазине|Бұл тауар дүкенде бар')}</b><p>${E(o.name)}</p><p>${t('Измените цену или остаток. Затем сохраните.|Бағаны немесе қалдықты өзгертіңіз. Содан кейін сақтаңыз.')}</p></div>` : ''}
+${o ? `<div class="note ok"><b>${t('Этот товар уже есть в магазине|Бұл тауар дүкенде бар')} «${E(Shop.cur.name)}»</b><p>${E(o.name || o.title_ru)}</p><p>${t('Измените цену или остаток. Затем сохраните.|Бағаны немесе қалдықты өзгертіңіз. Содан кейін сақтаңыз.')}</p></div>` : ''}
 ${CL && !S.busy ? `<h2>${t('Снимок упаковки|Қаптама суреті')}</h2><p class="m">${t('Снимите лицевую сторону с названием. Затем снимите состав.|Атауы бар алдыңғы бетін түсіріңіз. Содан кейін құрамын түсіріңіз.')}</p><div class="r">${fileB(t('Снять|Түсіру'), 'pk1', 1)}${fileB(t('Из галереи|Галереядан'), 'pk2')}</div><div class="ph">${SHOTS.map(x => `<img src="${x.u}" alt="${t('Снимок упаковки|Қаптама суреті')}">`).join('')}</div><div class="r"><button class="b" type="button" id="ask">${f.n ? t('Собрать заново|Қайта жинау') : t('Собрать карточку|Карточканы жинау')}</button></div>` : ''}
 ${!S.busy && !o ? `<div class="r"><a class="b o" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(S.code)}">${t('Код в Google|Код Google-де')}</a>${f.n ? `<a class="b o" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(f.n)}">${t('Название в Google|Атауы Google-де')}</a>` : ''}</div>` : ''}
-${!CL && Shop.on && !Shop.in && !S.busy && !S.res.length && !f.n ? `<div class="r"><button class="b" type="button" id="tologin2">${t('Войти и искать в каталоге Казахстана|Кіріп, Қазақстан каталогынан іздеу')}</button></div>` : ''}${S.res.length > 1 ? `<h2 style="margin-top:16px">${t('Варианты|Нұсқалар')}</h2><p class="m">${t('Сравните с упаковкой. В базах бывают ошибки.|Қаптамамен салыстырыңыз. Базаларда қате болады.')}</p>${S.res.map((r, i) => `<button class="v" type="button" data-r="${i}" aria-pressed="${i == S.pick}">${E(r.title)}<small>${E(r.from)}</small></button>`).join('')}` : ''}</section>
-<section>${!CL ? `<h2>${t('Фото|Фото')}</h2><div class="r">${fileB(t('Снять товар|Тауарды түсіру'), 'pp1', 1)}${fileB(t('Из галереи|Галереядан'), 'pp2')}</div><div class="ph">${PH ? `<img src="${PH.u}" alt="${t('Фото товара|Тауар фотосы')}">` : o && o.photo_url ? `<img src="${E(o.photo_url)}" alt="${t('Фото товара|Тауар фотосы')}" referrerpolicy="no-referrer">` : ''}</div>` : ''}
+${!CL && Shop.kzName && !Shop.kz && !S.busy && !S.res.length && !f.n ? `<div class="r"><button class="b" type="button" id="tologin2">${t('Войти и искать в каталоге Казахстана|Кіріп, Қазақстан каталогынан іздеу')}</button></div>` : ''}${S.res.length > 1 ? `<h2 style="margin-top:16px">${t('Варианты|Нұсқалар')}</h2><p class="m">${t('Сравните с упаковкой. В базах бывают ошибки.|Қаптамамен салыстырыңыз. Базаларда қате болады.')}</p>${S.res.map((r, i) => `<button class="v" type="button" data-r="${i}" aria-pressed="${i == S.pick}">${E(r.title)}<small>${E(r.from)}</small></button>`).join('')}` : ''}</section>
+<section>${!CL ? stores() + `<h2 style="margin-top:16px">${t('Фото|Фото')}</h2><div class="r">${fileB(t('Снять товар|Тауарды түсіру'), 'pp1', 1)}${fileB(t('Из галереи|Галереядан'), 'pp2')}</div><div class="ph">${PH ? `<img src="${PH.u}" alt="${t('Фото товара|Тауар фотосы')}">` : o && /^https:\/\//.test(S.ph || '') ? `<img src="${E(S.ph)}" alt="${t('Фото товара|Тауар фотосы')}" referrerpolicy="no-referrer">` : ''}</div>` : ''}
 ${!CL ? `<div class="r"><div><label for="p">${t('Цена, ₸|Бағасы, ₸')}</label><input id="p" inputmode="decimal" value="${E(f.p)}"></div><div><label for="q">${t('Количество|Саны')}</label><input id="q" inputmode="numeric" value="${E(f.q)}"></div></div>` : ''}
-<label for="c">${t('Категория|Санат')}</label><select id="c">${ALLC.map(c => `<option value="${c.id}" ${c.id == f.c ? 'selected' : ''}>${E(t(c.n))}</option>`).join('')}</select>
+<label for="c">${t('Категория|Санат')}</label><select id="c">${Shop.ck == 'c' ? '' : `<option value="">${catsOf().length ? t('Выберите раздел|Бөлімді таңдаңыз') : t('Разделы загружаются…|Бөлімдер жүктелуде…')}</option>`}${catsOf().map(c => `<option value="${E(c.id)}" ${c.id == f[Shop.ck] ? 'selected' : ''}>${E(t(c.n))}</option>`).join('')}</select>
 ${inp('n', 'Название (рус.)|Атауы (орыс.)')}${!CL && !o ? `<div class="r"><button class="b o" type="button" id="byname">${t('Найти описание по названию|Сипаттаманы атауы бойынша табу')}</button></div>` : ''}${inp('k', 'Название (қаз.)|Атауы (қаз.)')}${inp('d', 'Описание (рус.)|Сипаттама (орыс.)', 1)}${inp('dk', 'Описание (қаз.)|Сипаттама (қаз.)', 1)}${inp('sp', 'Характеристики (рус.)|Сипаттамалары (орыс.)', 1)}${inp('sk', 'Характеристики (қаз.)|Сипаттамалары (қаз.)', 1)}
 ${!CL ? `<div class="r"><button class="b o" type="button" id="trn">${t('Перевести на казахский|Қазақшаға аудару')}</button></div>` : ''}
 ${S.from ? `<p class="m">${t('Источник|Дереккөз')}: ${E(S.from)}</p>` : ''}
 ${S.facts.length ? `<h2 style="margin-top:16px">${t('Откуда факты|Деректер қайдан')}</h2><ul class="src">${S.facts.map(x => `<li>${E(x.k)}: ${E(x.v)}<br><small>${x.src == 'pack' ? t('с упаковки|қаптамадан') : /^https:\/\//.test(x.url || '') ? `<a href="${E(x.url)}" target="_blank" rel="noopener">${E(x.url.split('/')[2])}</a>` : t('из интернета, страница не указана|интернеттен, бет көрсетілмеген')}</small></li>`).join('')}</ul>` : ''}
 ${S.src.length ? `<h2 style="margin-top:16px">${t('Страницы поиска|Іздеу беттері')}</h2><ul class="src">${S.src.map(x => `<li><a href="${E(x.url)}" target="_blank" rel="noopener">${E(x.title || x.url)}</a></li>`).join('')}</ul>` : ''}
 ${!CL && C0.CLAUDE && !o ? `<div class="r"><a class="b o" target="_blank" rel="noopener" href="${E(C0.CLAUDE + '#c' + S.code)}">${t('Собрать описание с Claude|Сипаттаманы Claude-пен жинау')}</a></div>` : ''}</section>
-<div class="bar">${CL ? (C0.APP ? `<a class="b" id="move" target="_blank" rel="noopener" href="#">${t('Перенести в магазин|Дүкенге жіберу')}</a>` : `<button class="b" type="button" id="cpall">${t('Скопировать карточку|Карточканы көшіру')}</button>`) : `<button class="b" type="button" id="save" ${S.busy ? 'disabled' : ''}>${o ? t('Сохранить изменения|Өзгерістерді сақтау') : t('Добавить в магазин|Дүкенге қосу')}</button>`}<div class="r"><button class="b o" type="button" id="next">${t('Сканировать следующий|Келесісін сканерлеу')}</button></div></div>`;
+<div class="bar">${CL ? (C0.APP ? `<a class="b" id="move" target="_blank" rel="noopener" href="#">${t('Перенести в магазин|Дүкенге жіберу')}</a>` : `<button class="b" type="button" id="cpall">${t('Скопировать карточку|Карточканы көшіру')}</button>`) : `<button class="b" type="button" id="save" ${S.busy ? 'disabled' : ''}>${o ? t('Сохранить изменения|Өзгерістерді сақтау') : t('Добавить в магазин|Дүкенге қосу')}: ${E(Shop.cur.name)}</button>`}<div class="r"><button class="b o" type="button" id="next">${t('Сканировать следующий|Келесісін сканерлеу')}</button></div></div>`;
   }
 };
 const link = () => C0.APP + '#card=' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({code: S.code, c: S.f.c, n: S.f.n, k: S.f.k, d: S.f.d, dk: S.f.dk, sp: S.f.sp, sk: S.f.sk})))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -44,7 +57,7 @@ function draw(top) {
   const mv = $('#move'); if (mv) mv.href = link(); scrollTo(0, top ? 0 : y);
 }
 const go = v => { S.v = v; draw(1); };
-const read = () => { ['c', 'n', 'k', 'd', 'dk', 'sp', 'sk', 'p', 'q'].forEach(i => { const e = $('#' + i); if (e && S.v == 'card') S.f[i] = e.value; }); };
+const read = () => { ['c', 'n', 'k', 'd', 'dk', 'sp', 'sk', 'p', 'q'].forEach(i => { const e = $('#' + i); if (e && S.v == 'card') { if (i != 'c') S.f[i] = e.value; else if (e.options.length > 1) S.f[Shop.ck] = e.value; } }); };
 /* ===== Камера и снимок ===== */
 function closeCam() { clearTimeout(HT); if (LIVE) LIVE.stop(); LIVE = null; $('#cam').hidden = true; }
 // В приложении Claude живой камеры нет. Там кнопка сразу открывает камеру телефона для снимка.
@@ -66,7 +79,7 @@ async function shot(f) { toast(t('Читаю код…|Код оқылуда…'
 const NEED = 'Снимите лицевую сторону упаковки. Поиск начнётся сам.';
 async function got(c, pic, auto = true) {
   c = ScanCore.norm(c); if (!ScanCore.valid(c)) return toast(t('В коде ошибка. Проверьте цифры.|Кодта қате бар. Сандарды тексеріңіз.'));
-  $('#toast').classList.remove('on'); RUN++; PH = null; SHOTS = []; S = {v: 'card', code: c, f: {...F0, sp: 'Штрихкод: ' + c, sk: 'Штрихкод: ' + c}, res: [], pick: -1, own: null, msg: '', busy: '', from: '', src: [], facts: [], bad: 0}; draw(1);
+  $('#toast').classList.remove('on'); RUN++; PH = null; SHOTS = []; S = {v: 'card', code: c, f: {...F0, sp: 'Штрихкод: ' + c, sk: 'Штрихкод: ' + c}, res: [], pick: -1, own: null, msg: '', busy: '', from: '', src: [], facts: [], bad: 0}; draw(1); loadCats();
   if (!CL) return look();
   const h = hist().find(x => x.code == c && (x.f.n || x.f.k)); if (h) { S.f = {...F0, ...h.f}; S.from = h.from || ''; S.msg = 'Карточка этого кода уже есть. Проверьте её или соберите заново.'; draft(); return draw(); }
   if (!auto) { S.msg = NEED; draft(); return draw(); }
@@ -75,15 +88,15 @@ async function got(c, pic, auto = true) {
 }
 async function look() {
   const n = ++RUN, c = S.code; S.busy = t('Ищу товар в базах…|Тауар базалардан ізделуде…'); draw(); NETBAD = 0; let nctBad = false;
-  const [own, p, nct] = await Promise.all([Shop.in ? Shop.find(c).catch(() => null) : null, ScanCore.own(c) ? null : byCode(c), Shop.in && !ScanCore.own(c) ? Shop.nct(c).then(j => skNames(j.items || [])).catch(e => { console.warn(e); nctBad = true; return null; }) : null]);
+  const [own, p, nct] = await Promise.all([Shop.in ? Shop.cur.find(c).catch(() => null) : null, ScanCore.own(c) ? null : byCode(c), Shop.kz && !ScanCore.own(c) ? Shop.nct(c).then(j => skNames(j.items || [])).catch(e => { console.warn(e); nctBad = true; return null; }) : null]);
   if (n != RUN) return; read(); S.busy = '';
-  if (own) { S.own = own; S.f = {c: own.category, n: own.name || '', k: own.name_kk || '', d: own.description || '', dk: own.description_kk || '', sp: own.specs || '', sk: own.specs_kk || '', p: String(+own.price), q: String(own.stock)}; draft(); return draw(); }
+  if (own) return mine(own);
   const kk = nct && nct.kk[0] || '', L = [];
   if (p) L.push({kind: 'off', src: p._src, code: c, title: [p.product_name_ru || p.product_name || c, p.quantity].filter(Boolean).join(', '), brand: p.brands || '', qty: p.quantity || '', from: p._src[3], kk, nct: nct && nct.ru[0]});
   if (nct) (nct.ru.length ? nct.ru.slice(0, p ? 3 : 5) : nct.kk.slice(0, 1)).forEach(x => L.push({kind: 'nct', title: x, kk, from: t('Национальный каталог товаров РК|ҚР Ұлттық тауарлар каталогы')}));
   S.res = L; if (L.length) return pick(0);
   S.msg = ScanCore.own(c) ? t('Это внутренний код магазина. В интернете его нет. Заполните карточку сами.|Бұл дүкеннің ішкі коды. Интернетте ол жоқ. Карточканы өзіңіз толтырыңыз.') : NETBAD >= OFF.length ? t('Базы не ответили. Проверьте интернет и сканируйте снова.|Базалар жауап бермеді. Интернетті тексеріп, қайта сканерлеңіз.') : t('Кода нет в базах. Введите название. Штрихкод уже в характеристиках.|Код базаларда жоқ. Атауын енгізіңіз. Штрихкод сипаттамаларда тұр.');
-  if (Shop.on && !Shop.in && !ScanCore.own(c) && NETBAD < OFF.length) S.msg = t('В открытых базах кода нет. Каталог Казахстана знает больше товаров. Войдите как продавец.|Ашық базаларда код жоқ. Қазақстан каталогы көбірек тауар біледі. Сатушы ретінде кіріңіз.');
+  if (Shop.kzName && !Shop.kz && !ScanCore.own(c) && NETBAD < OFF.length) S.msg = t('В открытых базах кода нет. Каталог Казахстана знает больше товаров. Войдите как продавец магазина|Ашық базаларда код жоқ. Қазақстан каталогы көбірек тауар біледі. Мына дүкеннің сатушысы ретінде кіріңіз:') + ' «' + Shop.kzName + '».';
   if (nctBad) S.msg += ' ' + t('Каталог Казахстана не ответил.|Қазақстан каталогы жауап бермеді.'); draft(); draw();
 }
 async function pick(i) {
@@ -128,23 +141,23 @@ async function ask() {
 /* ===== Запись в магазин ===== */
 const num = s => { const v = String(s).replace(/\s/g, '').replace(',', '.'); return /^\d+(\.\d+)?$/.test(v) ? +v : NaN; };
 let SAVING = false;
+const toLogin = (x, back) => { LG = x; S.back = back; go('login'); };
 async function save() {
-  read(); if (SAVING) return; if (!Shop.in) { draft(); S.back = 'card'; toast(t('Войдите как продавец. Карточка сохранится.|Сатушы ретінде кіріңіз. Карточка сақталады.')); return go('login'); }
-  const f = S.f, p = num(f.p), q = f.q.trim() === '' ? NaN : num(f.q); if (!f.n.trim() && !f.k.trim()) return toast(t('Введите название.|Атауын енгізіңіз.')); if (!(p > 0)) return toast(t('Укажите цену.|Бағасын көрсетіңіз.')); if (!Number.isInteger(q)) return toast(t('Укажите количество целым числом.|Санын бүтін санмен көрсетіңіз.'));
+  read(); if (SAVING) return; const shop = Shop.cur, ck = Shop.ck; if (!shop.in) { draft(); toast(t('Войдите как продавец. Карточка сохранится.|Сатушы ретінде кіріңіз. Карточка сақталады.')); return toLogin(shop, 'card'); }
+  const f = S.f, p = num(f.p), q = f.q.trim() === '' ? NaN : num(f.q); if (!f.n.trim() && !f.k.trim()) return toast(t('Введите название.|Атауын енгізіңіз.')); if (!f[ck]) return toast(t('Выберите раздел.|Бөлімді таңдаңыз.')); if (!(p > 0) || (ck != 'c' && !Number.isInteger(p))) return toast(p > 0 ? t('Укажите цену целым числом.|Бағасын бүтін санмен көрсетіңіз.') : t('Укажите цену.|Бағасын көрсетіңіз.')); if (!Number.isInteger(q)) return toast(t('Укажите количество целым числом.|Санын бүтін санмен көрсетіңіз.'));
   SAVING = true; const b = $('#save'); b.disabled = true; b.innerHTML = `<span class="sp"></span>${t('Сохраняю…|Сақталуда…')}`;
   try {
-    // Второй раз один и тот же код не создаёт второй товар.
-    if (!S.own) { const e = await Shop.find(S.code); if (e) S.own = e; }
-    const row = {category: f.c, name: (f.n || f.k).trim(), name_kk: f.k.trim() || null, description: f.d.trim() || null, description_kk: f.dk.trim() || null, specs: skBar(skFull(f.sp), S.code), specs_kk: skBar(skFull(f.sk), S.code), price: p, stock: q};
-    if (PH) { if (!PH.url) PH.url = await Shop.upload(PH.b); row.photo_url = PH.url; row.photo_credit = null; }
-    if (S.own) await Shop.edit(S.own.id, row); else await Shop.add({...row, emoji: EM[f.c], is_new: false, is_new_year: false, festival: false, rating: 0});
-    remember(1); sv('draft', null); const was = !!S.own; S = {...S, v: 'start', code: ''}; PH = null; go('start'); toast(was ? t('Изменения сохранены в магазине.|Өзгерістер дүкенде сақталды.') : t('Товар добавлен в магазин.|Тауар дүкенге қосылды.'));
-  } catch (e) { console.error(e); if (!Shop.in) { S.back = 'card'; toast(t('Вход устарел. Войдите снова.|Кіру мерзімі өтті. Қайта кіріңіз.')); go('login'); } else { draw(); toast(/row-level|permission|role/i.test(e.message) ? t('Нет прав на запись.|Жазуға құқық жоқ.') : t('Товар не сохранён. Проверьте интернет и нажмите снова.|Тауар сақталмады. Интернетті тексеріп, қайта басыңыз.')); } }
+    // Свежая копия товара: второй раз один и тот же код не создаёт второй товар, чужие правки не теряются.
+    const now = await shop.find(S.code), was = !!now; if (now && !S.own) { RUN++; SAVING = false; toast(t('Этот код уже есть в магазине. Проверьте карточку.|Бұл код дүкенде бар. Карточканы тексеріңіз.')); return mine(now); }
+    if (PH) { PH.by = PH.by || {}; if (!PH.by[shop.id]) PH.by[shop.id] = await shop.upload(PH.b); }
+    await shop.save(now, {...f, code: S.code, n: f.n.trim(), k: f.k.trim(), d: f.d.trim(), dk: f.dk.trim(), sp: skBar(skFull(f.sp), S.code), sk: skBar(skFull(f.sk), S.code), p, q}, PH && PH.by[shop.id]);
+    remember(1); sv('draft', null); S = {...S, v: 'start', code: ''}; PH = null; go('start'); toast((was ? t('Изменения сохранены в магазине|Өзгерістер дүкенде сақталды:') : t('Товар добавлен в магазин|Тауар дүкенге қосылды:')) + ' «' + shop.name + '».');
+  } catch (e) { console.error(e); if (!shop.in) { toast(t('Вход устарел. Войдите снова.|Кіру мерзімі өтті. Қайта кіріңіз.')); toLogin(shop, 'card'); } else { draw(); toast(/row-level|permission|role/i.test(e.message) ? t('Нет прав на запись.|Жазуға құқық жоқ.') : t('Товар не сохранён. Проверьте интернет и нажмите снова.|Тауар сақталмады. Интернетті тексеріп, қайта басыңыз.')); } }
   finally { SAVING = false; }
 }
 async function login() {
   let d = $('#ph0').value.replace(/\D/g, ''); if (d.length == 11 && d[0] == '8') d = '7' + d.slice(1); if (d.length == 10) d = '7' + d; const w = $('#pw0').value; if (d.length != 11 || !w) return toast(t('Введите номер и пароль.|Нөмір мен құпиясөзді енгізіңіз.')); const b = $('#lf button'); b.disabled = true;
-  try { await Shop.login(d, w); go(S.back || 'start'); if (S.back == 'card' && !S.res.length && !S.f.n) look(); S.back = ''; } catch (e) { b.disabled = false; toast(e.message == 'wrong' ? t('Неверный номер или пароль.|Нөмір немесе құпиясөз қате.') : e.message == 'role' ? t('Этот номер не продавец.|Бұл нөмір сатушы емес.') : t('Нет связи с магазином.|Дүкенмен байланыс жоқ.')); }
+  try { await LG.login(d, w); const bk = S.back || 'start'; S.back = ''; go(bk); loadCats(); if (bk == 'card') { if (!S.res.length && !S.f.n) look(); else if (LG === Shop.cur) ownCheck(); } } catch (e) { b.disabled = false; toast(e.message == 'locked' ? t('Много неверных паролей. Подождите 15 минут.|Қате құпиясөз көп. 15 минут күтіңіз.') : e.message == 'wrong' ? t('Неверный номер или пароль.|Нөмір немесе құпиясөз қате.') : e.message == 'role' ? t('Этот номер не продавец этого магазина.|Бұл нөмір осы дүкеннің сатушысы емес.') : t('Нет связи с магазином.|Дүкенмен байланыс жоқ.')); }
 }
 const copy = async (x, m1) => { try { await navigator.clipboard.writeText(x); toast(m1); } catch (e) { toast(t('Копирование не сработало. Выделите текст сами.|Көшіру болмады. Мәтінді өзіңіз белгілеңіз.')); } };
 /* ===== События ===== */
@@ -152,8 +165,9 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button,a'); if (!b) return; const d = b.dataset, id = b.id;
   if (d.h !== undefined) { const h = hist()[+d.h]; if (!h) return; if (!CL) return got(h.code); S = {v: 'card', code: h.code, f: {...F0, ...h.f}, res: [], pick: -1, own: null, msg: '', busy: '', from: h.from || '', src: [], facts: [], bad: 0}; SHOTS = []; return draw(1); }
   if (d.r !== undefined) { const r = S.res[+d.r]; if (r && r.kind == 'keep') { S.res = []; S.msg = ''; read(); return draw(); } return pick(+d.r); }
+  if (d.st) return setStore(d.st);
   if (d.cp) { read(); return copy(S.f[d.cp], t('Скопировано.|Көшірілді.')); }
-  const A = {scan: openCam, next: () => { read(); remember(hist().some(h => h.code == S.code && h.done)); RUN++; AI.stop(); sv('draft', null); go('start'); }, camx: closeCam, tologin: () => { S.back = 'start'; go('login'); }, tologin2: () => { read(); S.back = 'card'; go('login'); }, back: () => { go(S.back || 'start'); }, save, ask, stop: () => { AI.stop(); }, byname: byName, trn: () => { read(); kaz(++RUN, true); }, exit: () => { Shop.out(); go('start'); }, lng: () => { read(); lang = lang == 'ru' ? 'kk' : 'ru'; sv('lang', lang); draw(); }, cpall: () => { read(); const f = S.f; copy([f.n, f.k, f.d, f.dk, f.sp, f.sk].filter(Boolean).join('\n\n'), t('Карточка скопирована.|Карточка көшірілді.')); }, move: () => { read(); b.href = link(); }}[id]; if (A) A();
+  const A = {scan: openCam, next: () => { read(); remember(hist().some(h => h.code == S.code && h.done)); RUN++; AI.stop(); sv('draft', null); go('start'); }, camx: closeCam, tologin: () => toLogin(Shop.cur, 'start'), tologin2: () => { read(); toLogin(Shop.list.find(x => x.nct), 'card'); }, back: () => { go(S.back || 'start'); }, save, ask, stop: () => { AI.stop(); }, byname: byName, trn: () => { read(); kaz(++RUN, true); }, exit: () => { Shop.out(); go('start'); }, lng: () => { read(); lang = lang == 'ru' ? 'kk' : 'ru'; sv('lang', lang); draw(); }, cpall: () => { read(); const f = S.f; copy([f.n, f.k, f.d, f.dk, f.sp, f.sk].filter(Boolean).join('\n\n'), t('Карточка скопирована.|Карточка көшірілді.')); }, move: () => { read(); b.href = link(); }}[id]; if (A) A();
 });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id == 'nf') got($('#num').value); if (e.target.id == 'lf') login(); });
 document.addEventListener('change', async e => { const x = e.target; if (x.type != 'file') { if (S.v == 'card') { read(); draft(); } return; } const f = x.files[0], id = x.id; x.value = ''; if (!f) return; if (id == 'shot' || id == 'gal') return shot(f); try { const r = await shrink(f, id[1] == 'k' ? 1600 : 1000); read(); if (id[1] == 'k') { SHOTS.push(r); SHOTS = SHOTS.slice(-3); draw(); if (!S.busy && !S.src.length) ask(); return; } PH = r; draw(); } catch (er) { toast(t('Этот формат фото не открывается. Выберите JPG или PNG.|Бұл фото пішімі ашылмайды. JPG немесе PNG таңдаңыз.')); } });
@@ -167,5 +181,5 @@ function hash() {
   catch (e) { toast(t('Карточка в ссылке повреждена.|Сілтемедегі карточка бүлінген.')); return false; }
 }
 addEventListener('hashchange', hash);
-if (!hash()) { const d = ld('draft', null); if (d && d.s && d.s.code && Date.now() - d.at < 36e5) { S = {...S, ...d.s, v: 'card', busy: ''}; draw(1); toast(t('Черновик открыт снова.|Жоба қайта ашылды.')); } else draw(1); }
+if (!hash()) { const d = ld('draft', null); if (d && d.s && d.s.code && (d.st || 'jasmin') == Shop.id && Date.now() - d.at < 36e5) { S = {...S, ...d.s, v: 'card', busy: ''}; draw(1); loadCats(); toast(t('Черновик открыт снова.|Жоба қайта ашылды.')); } else draw(1); }
 if (!CL &&  'serviceWorker' in navigator && /^https:$|^http:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
