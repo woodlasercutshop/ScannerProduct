@@ -1,8 +1,8 @@
 {
- "id": "/JasminScanner/",
- "name": "Сканер Жасмин",
- "short_name": "Сканер",
- "description": "Сканер штрихкодов для магазина «Жасмин»",
+ "id": "/ScannerProduct/",
+ "name": "Scanner Product",
+ "short_name": "Scanner",
+ "description": "Сканер штрихкодов: карточки товаров для ваших магазинов",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
