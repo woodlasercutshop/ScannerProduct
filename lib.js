@@ -191,7 +191,7 @@ const pairKey = id => { const p = PAIR[id]; return p[1] == 'ru' ? id : p[0]; };
 
 /* Открытые базы Open Food Facts, Open Beauty Facts, Open Products Facts. Лицензия данных: ODbL. */
 const OFF = [['off', 'world.openfoodfacts.org', 'food', 'Open Food Facts'], ['obf', 'world.openbeautyfacts.org', 'beauty', 'Open Beauty Facts'], ['opf', 'world.openproductsfacts.org', 'home', 'Open Products Facts']];
-const FLD = 'code,product_name,product_name_ru,product_name_kk,generic_name,generic_name_ru,brands,quantity,ingredients_text,ingredients_text_ru,nutriments';
+const FLD = 'code,product_name,product_name_ru,product_name_kk,generic_name,generic_name_ru,brands,quantity,ingredients_text,ingredients_text_ru,nutriments,image_front_url,image_packaging_url,image_ingredients_url';
 // Ответ «такого кода нет» и ошибка связи различаются: NETBAD считает источники, которые не ответили.
 let NETBAD = 0;
 async function one(o, code) { const c = new AbortController(), i = setTimeout(() => c.abort(), 12000); try { const r = await fetch('https://' + o[1] + '/api/v2/product/' + code + '.json?fields=' + FLD, {signal: c.signal}); if (r.status == 404) return null; if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json(); return j.status == 1 && j.product ? {...j.product, code, _src: o} : null; } catch (e) { NETBAD++; return null; } finally { clearTimeout(i); } }

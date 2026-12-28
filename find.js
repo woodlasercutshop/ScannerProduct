@@ -52,6 +52,13 @@ async function findAll(q) {
   if (k) all.push({kind: 'tpl', title: k[1], brand: '', p: k, score: gen ? .8 : .3}); if (gen) all.forEach(x => { if (x.kind == 'off') x.score = Math.min(x.score, .7); }); // общее слово «Рис»: чужую марку не подставлять
   return {list: all.sort((a, b) => b.score - a.score).slice(0, 8), ok: R.some(r => r.status == 'fulfilled')};
 }
+// Фото с открытой лицензией. Фото чужих магазинов сюда не попадают.
+const offPics = p => [['image_front_url', 'лицевая сторона|алдыңғы беті'], ['image_packaging_url', 'упаковка|қаптама'], ['image_ingredients_url', 'состав|құрамы']].filter(([k]) => /^https:\/\/images\.open(food|beauty|products)facts\.org\//.test(p[k] || '')).map(([k, l]) => ({u: p[k], l, by: p._src[3] + ', CC BY-SA 3.0'}));
+async function commonsPic(file) {
+  const j = await fWiki('commons.wikimedia.org', {action: 'query', titles: 'File:' + file, prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: 1000}), i = ((Object.values((j.query || {}).pages || {})[0] || {}).imageinfo || [])[0], m = i && i.extmetadata || {}, lic = (m.LicenseShortName || {}).value || '';
+  if (!i || !/^(CC0|CC BY(-SA)?( |$)|Public domain)/i.test(lic) || !/^https:\/\/upload\.wikimedia\.org\//.test(i.thumburl || '')) return []; const who = String((m.Artist || {}).value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return [{u: i.thumburl, l: 'Викисклад|Викиқойма', by: [who, 'Викисклад', lic].filter(Boolean).join(', ')}];
+}
 async function wpText(host, title) { const j = await fWiki(host, {action: 'query', titles: title, prop: 'extracts|langlinks', exintro: 1, explaintext: 1, lllang: 'kk', redirects: 1}), p = Object.values((j.query || {}).pages || {})[0] || {}; return {text: fClean(p.extract), kk: ((p.langlinks || [])[0] || {})['*']}; }
 const has = s => /[А-Яа-яЁё]/.test(s);
 // Возвращает {name, d, sp:[строки], cat, src, exact}
@@ -64,7 +71,7 @@ async function findData(r, q) {
     if (br) o.sp.push('Бренд: ' + br); if (qty) o.sp.push('Вес/объём: ' + qty); if (ing) o.sp.push('Состав: ' + ing);
     const n1 = k => nu[k] != null && nu[k] !== '' ? Math.round(nu[k] * 10) / 10 : null, bz = ['proteins_100g', 'fat_100g', 'carbohydrates_100g'].map(n1); if (n1('energy-kcal_100g') != null) o.sp.push('Энергетическая ценность: ' + n1('energy-kcal_100g') + ' ккал'); if (bz.every(v => v != null)) o.sp.push('Белки / жиры / углеводы: ' + bz.join(' / ') + ' г');
     const g = p.generic_name_ru || p.generic_name || ''; o.d = [(o.exact ? n : q) + '.', g && has(g) ? g + '.' : ''].filter(Boolean).join(' ');
-    if (r.src[2] != 'home') o.cat = r.src[2];
+    if (r.src[2] != 'home') o.cat = r.src[2]; if (p._src) o.pics = offPics(p);
   } else if (r.kind == 'wd') {
     const e = Object.values((await fWiki('www.wikidata.org', {action: 'wbgetentities', languages: 'ru|en|kk', props: 'labels|claims|sitelinks', ids: r.id})).entities || {})[0] || {}, C = e.claims || {}, ids = new Set(), val = {};
     for (const k in F_PR) { const V = (C[k] || []).filter(c => c.rank != 'deprecated' && c.mainsnak.datavalue).slice(0, 4).map(c => c.mainsnak.datavalue.value); if (V.length) val[k] = V; V.forEach(v => { if (v.id) ids.add(v.id); if (v.unit) { const u = v.unit.split('/').pop(); if (!(u in F_UN)) ids.add(u); } }); }
@@ -72,12 +79,12 @@ async function findData(r, q) {
     const mmv = k => val[k] && /Q174789$/.test(val[k][0].unit) ? +val[k][0].amount : 0; if (mmv('P2610') && mmv('P2049') && mmv('P2610') >= mmv('P2049')) delete val.P2610; // явная ошибка в базе
     const seen = {}; for (const k in val) { if (seen[F_PR[k]]) continue; const un = val[k][0].unit && val[k][0].unit.split('/').pop(), U1 = un ? (un in F_UN ? F_UN[un] : lb(un)) : '', s = [...new Set(val[k].map(v => v.id ? lb(v.id) : v.amount ? String(+v.amount).replace('.', ',') : v.time ? v.time.slice(1, 5) : ''))].filter(Boolean).slice(0, 4).join(v0(val[k][0]) ? ' / ' : ', '); if (s) { seen[F_PR[k]] = 1; o.sp.push(F_PR[k] + ': ' + s + (U1 ? ' ' + U1 : '')); } }
     const nm1 = r.title.replace(/^IPhone/, 'iPhone'); o.src = 'Викиданные';
-    const sl = e.sitelinks || {}; if (sl.ruwiki) { const w = await wpText('ru.wikipedia.org', sl.ruwiki.title); if (w.text) { o.d = w.text + '\n' + F_SRC; o.src += ', Википедия'; } } if (!o.d) o.d = nm1 + (r.brand && has(r.brand) ? ': ' + r.brand : '') + '.';
+    const p18 = ((((C.P18 || [])[0] || {}).mainsnak || {}).datavalue || {}).value; if (p18) o.pics = await commonsPic(p18).catch(() => []); const sl = e.sitelinks || {}; if (sl.ruwiki) { const w = await wpText('ru.wikipedia.org', sl.ruwiki.title); if (w.text) { o.d = w.text + '\n' + F_SRC; o.src += ', Википедия'; } } if (!o.d) o.d = nm1 + (r.brand && has(r.brand) ? ': ' + r.brand : '') + '.';
     kind = kind || fKind(r.title + ' ' + r.brand);
   } else if (r.kind == 'wp') {
     const w = await wpText('ru.wikipedia.org', r.title); if (w.text) o.d = w.text + '\n' + F_SRC; o.src = 'Википедия';
   } else { o.src = t('список бота|бот тізімі'); if (fToks(q).length > 1 || /\d/.test(q)) o.d = q + '.'; }
-  if (kind) { o.kind = kind; if (!o.cat) o.cat = kind[3]; const L = o.sp.map(x => fNorm(x.split(':')[0])); kind[4].split(';').forEach(k => { if (!L.some(l => l == fNorm(k) || l.startsWith(fNorm(k)) || (l.includes('вес') && /^(вес|объем)/.test(fNorm(k))))) o.sp.push(k + ': ' + fVal(q, k)); }); }
+  if (kind) { o.kind = kind;  const L = o.sp.map(x => fNorm(x.split(':')[0])); kind[4].split(';').forEach(k => { if (!L.some(l => l == fNorm(k) || l.startsWith(fNorm(k)) || (l.includes('вес') && /^(вес|объем)/.test(fNorm(k))))) o.sp.push(k + ': ' + fVal(q, k)); }); }
   return o;
 }
 const v0 = v => !v.id;

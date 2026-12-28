@@ -28,12 +28,13 @@ const Shop = (() => {
         const j = await r.json(); keep(j); const p = (await call('GET', '/rest/v1/profiles?select=phone,name,role&id=eq.' + encodeURIComponent(j.user.id)))[0];
         if (!p || !['seller', 'developer'].includes(p.role)) { out(); throw new Error('role'); } me = {name: p.name || p.phone, role: p.role}; sv('me', me);
       },
-      nct: code => call('GET', '/functions/v1/jasmin-barcode?code=' + code),
+      // Каталог Казахстана открыт без входа. Число запросов ограничивает функция.
+      async nct(code) { const r = await timed(c.url + '/functions/v1/jasmin-barcode?code=' + code, {headers: {apikey: c.key, Authorization: 'Bearer ' + c.key}}, 22000); if (!r.ok) throw new Error('nct ' + r.status); return r.json(); },
       find: code => call('GET', '/rest/v1/products?select=*&or=(specs.ilike.*' + code + '*,specs_kk.ilike.*' + code + '*)&limit=1').then(a => a[0] || null),
       form: o => ({c: o.category, n: o.name || '', k: o.name_kk || '', d: o.description || '', dk: o.description_kk || '', sp: o.specs || '', sk: o.specs_kk || '', p: String(+o.price), q: String(o.stock), photo: o.photo_url || ''}),
       async upload(b) { const p = Date.now() + '-' + Math.random().toString(36).slice(2) + '.jpg'; await call('POST', '/storage/v1/object/photos/' + p, b, {'Content-Type': 'image/jpeg'}, true); return c.url + '/storage/v1/object/public/photos/' + p; },
       async save(own, f, photo) {
-        const row = {category: f.c, name: f.n || f.k, name_kk: f.k || null, description: f.d || null, description_kk: f.dk || null, specs: f.sp, specs_kk: f.sk, price: f.p, stock: f.q}; if (photo) { row.photo_url = photo; row.photo_credit = null; }
+        const row = {category: f.c, name: f.n || f.k, name_kk: f.k || null, description: f.d || null, description_kk: f.dk || null, specs: f.sp, specs_kk: f.sk, price: f.p, stock: f.q}; if (photo) { row.photo_url = photo; row.photo_credit = f.by || null; }
         const a = own ? await call('PATCH', '/rest/v1/products?id=eq.' + (+own.id), row, back) : await call('POST', '/rest/v1/products', {...row, emoji: EM[f.c], is_new: false, is_new_year: false, festival: false, rating: 0}, back); if (!a || !a[0]) throw new Error('role'); return a[0];
       }
     };
@@ -61,7 +62,7 @@ const Shop = (() => {
       async upload(b) { const d = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(b); }); const r = await timed(c.url + '/functions/v1/' + c.fn, {method: 'POST', headers: H, body: JSON.stringify({action: 'upload', token: s && s.token, type: 'image/jpeg', data: d})}, 90000); return check(await r.json().catch(() => ({error: 'net'}))).url; },
       async save(own, f, photo) {
         const A = clean(f.sp), B = clean(f.sk), specs = A.map(([k, v], i) => { const [q, w] = A.length == B.length ? B[i] : ['', '']; return {k_ru: k, v_ru: v, k_kk: q, v_kk: w}; }); if (!A.length) B.forEach(([q, w]) => specs.push({k_ru: '', v_ru: '', k_kk: q, v_kk: w})); specs.push({k_ru: 'Штрихкод', v_ru: f.code, k_kk: 'Штрихкод', v_kk: f.code});
-        const ph = own ? own.photos || [] : [], product = {...(own || {active: true, made_to_order: false, holiday: false, sku: '', brand: ''}), category: f['c_' + c.id], title_ru: f.n || f.k, title_kk: f.k, desc_ru: f.d, desc_kk: f.dk, specs, price: f.p, stock: f.q, photos: photo ? [photo, ...ph].slice(0, 12) : ph};
+        const ph = own ? own.photos || [] : [], product = {...(own || {active: true, made_to_order: false, holiday: false, sku: '', brand: ''}), category: f['c_' + c.id], title_ru: f.n || f.k, title_kk: f.k, desc_ru: [f.d, f.by && 'Фото: ' + f.by].filter(Boolean).join('\n'), desc_kk: f.dk, specs, price: f.p, stock: f.q, photos: photo ? [photo, ...ph].slice(0, 12) : ph};
         return (await api('product_save', {product})).product;
       }
     };
@@ -74,7 +75,6 @@ const Shop = (() => {
     get id() { return S[i] ? S[i].id : 'jasmin'; }, get in() { return !!(S[i] && S[i].in); }, out: () => S[i].out(),
     // Поле раздела: у каждого магазина свои разделы.
     get ck() { return S[i] && S[i].type == 'rpc' ? 'c_' + S[i].id : 'c'; },
-    // Каталог Казахстана открывает вход продавца «Жасмин».
-    get kz() { return !!(cat && cat.in); }, nct: code => cat.nct(code), kzName: cat && cat.name
+    nct: code => cat ? cat.nct(code) : Promise.resolve({items: []})
   };
 })();

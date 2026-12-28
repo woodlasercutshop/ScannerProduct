@@ -4,7 +4,7 @@ const skName = s => {
   s = String(s || '').replace(/\s+/g, ' ').trim().replace(/\s*(Казахстан|Қазақстан|Россия|Ресей|Турция|Китай)?\s*\d{1,2}\/\d{1,3}\s*$/i, '').replace(/\s\d{10}(\s+Штука)?$/i, '').trim();
   // Название из одних заглавных букв становится обычным. Марки и модели латиницей сохраняются.
   if (s.length > 8 && s === s.toUpperCase()) s = s.split(' ').map((w, i) => /[A-Z]/.test(w) ? (/\d/.test(w) || w.length < 4 ? w : w[0] + w.slice(1).toLowerCase()) : i ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()).join(' ');
-  return s;
+  return s && s[0].toUpperCase() + s.slice(1);
 };
 // Казахские слова в каталоге часто написаны русскими буквами: «ШАЙНЕК». Их узнаёт список видов товаров.
 const skFold = s => fNorm(s).replace(/ә/g, 'а').replace(/ғ/g, 'г').replace(/қ/g, 'к').replace(/ң/g, 'н').replace(/ө/g, 'о').replace(/[ұү]/g, 'у').replace(/һ/g, 'х').replace(/і/g, 'и');
