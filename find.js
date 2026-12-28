@@ -55,11 +55,32 @@ async function findAll(q) {
 }
 // Фото с открытой лицензией. Фото чужих магазинов сюда не попадают.
 // Лицевая сторона этого же кода (auto) ставится в карточку сама. hd — тот же снимок в полном размере.
-const offPics = p => [['image_front_url', 'front', 'лицевая сторона|алдыңғы беті'], ['image_packaging_url', 'packaging', 'упаковка|қаптама'], ['image_ingredients_url', 'ingredients', 'состав|құрамы']].map(([k, n, l]) => { const d = ((p.selected_images || {})[n] || {}).display || {}; return {u: d.ru || d.kk || p[k] || '', l, auto: n == 'front', by: p._src[3] + ', CC BY-SA 3.0'}; }).filter(x => /^https:\/\/images\.open(food|beauty|products)facts\.org\//.test(x.u)).map(x => ({...x, hd: x.u.replace(/\.400\.jpg$/, '.full.jpg')}));
-async function commonsPic(file) {
-  const j = await fWiki('commons.wikimedia.org', {action: 'query', titles: 'File:' + file, prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: 1000}), i = ((Object.values((j.query || {}).pages || {})[0] || {}).imageinfo || [])[0], m = i && i.extmetadata || {}, lic = (m.LicenseShortName || {}).value || '';
-  if (!i || !/^(CC0|CC BY(-SA)?( |$)|Public domain)/i.test(lic) || !/^https:\/\/upload\.wikimedia\.org\//.test(i.thumburl || '')) return []; const who = String((m.Artist || {}).value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-  return [{u: i.thumburl, l: 'Викисклад|Викиқойма', by: [who, 'Викисклад', lic].filter(Boolean).join(', ')}];
+// Фото из открытой базы: лицевая сторона, упаковка, состав, пищевая ценность, затем другие снимки этого товара. Один снимок берётся один раз.
+// auto — фото ставится в карточку само: до пяти фото, снимки без подписи только до трёх.
+const OFFT = [['front', 'лицевая сторона|алдыңғы беті'], ['packaging', 'упаковка|қаптама'], ['other', 'другая сторона|басқа жағы'], ['ingredients', 'состав|құрамы'], ['nutrition', 'пищевая ценность|тағамдық құндылығы']];
+const offPics = p => {
+  const M = p.images || {}, by = p._src[3] + ', CC BY-SA 3.0', okU = u => /^https:\/\/images\.open(food|beauty|products)facts\.org\/images\/products\/[\w\/.-]+$/.test(u), L = [], used = new Set();
+  const add = (u, l) => { if (okU(u) && L.length < 8 && !L.some(x => x.u == u)) L.push({u, l, auto: false, by, hd: u.replace(/\.400\.jpg$/, '.full.jpg')}); };
+  const base = (String(p.image_front_url || p.image_packaging_url || p.image_ingredients_url || '').match(/^https:\/\/images\.open\w+facts\.org\/images\/products\/(?:\d+\/)+/) || [])[0];
+  const wh = k => { const z = ((M[k] || {}).sizes || {}).full || {}; return [+z.w || 0, +z.h || 0]; }, raw = Object.keys(M).filter(k => /^\d+$/.test(k)).sort((a, b) => b - a);
+  if (base && Object.keys(M).length) {
+    const fl = (String(p.image_front_url || '').match(/front_(\w+)\./) || [])[1], pr = k => { const i = ['ru', 'kk', fl, 'en'].indexOf(k.split('_')[1]); return i < 0 ? 9 : i; };
+    for (const [n, l] of OFFT) {
+      const k = Object.keys(M).filter(k => k.startsWith(n + '_') && M[k] && M[k].rev && !used.has(String(M[k].imgid))).sort((a, b) => pr(a) - pr(b))[0]; if (!k) continue;
+      const id = String(M[k].imgid), [w, h] = wh(k), strip = w && h && (Math.max(w / h, h / w) > 2.6 || Math.min(w, h) < 350); used.add(id); // узкая полоса текста заменяется целым снимком
+      add(base + (n != 'front' && strip && M[id] ? id : k + '.' + M[k].rev) + '.400.jpg', l);
+    }
+    raw.filter(k => { const [w, h] = wh(k); return !used.has(k) && Math.min(w, h) >= 400; }).slice(0, raw.length > 15 ? 3 : 8).forEach(k => add(base + k + '.400.jpg', 'снимок товара|тауар суреті'));
+  }
+  if (!L.length) [['image_front_url', 'front'], ['image_packaging_url', 'packaging'], ['image_ingredients_url', 'ingredients']].forEach(([k, n]) => { const d = ((p.selected_images || {})[n] || {}).display || {}; add(d.ru || d.kk || p[k] || '', OFFT.find(x => x[0] == n)[1]); });
+  return L.map((x, i) => ({...x, auto: i < (x.l.startsWith('снимок') ? 3 : 5)}));
+};
+// Викисклад: только фото с открытой лицензией. Автор и лицензия идут вместе с фото.
+const cmPic = i => { const m = i && i.extmetadata || {}, lic = (m.LicenseShortName || {}).value || ''; if (!i || !/^(CC0|CC BY(-SA)?( |$)|Public domain)/i.test(lic) || !/^https:\/\/upload\.wikimedia\.org\//.test(i.thumburl || '')) return null; const who = String((m.Artist || {}).value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); return {u: i.thumburl, l: 'Викисклад|Викиқойма', by: [who, 'Викисклад', lic].filter(Boolean).join(', ')}; };
+const CMQ = {action: 'query', prop: 'imageinfo', iiprop: 'url|extmetadata|mime', iiurlwidth: 1000}, cmInfo = j => Object.values((j.query || {}).pages || {}).map(p => (p.imageinfo || [])[0]).filter(Boolean);
+async function commonsPics(file, cat) {
+  const [a, b] = await Promise.all([file ? fWiki('commons.wikimedia.org', {...CMQ, titles: 'File:' + file}).then(cmInfo).catch(() => []) : [], cat ? fWiki('commons.wikimedia.org', {...CMQ, generator: 'categorymembers', gcmtitle: 'Category:' + cat, gcmtype: 'file', gcmlimit: 20}).then(cmInfo).catch(() => []) : []]);
+  const L = []; [...a, ...b.filter(i => i.mime == 'image/jpeg')].map(cmPic).filter(Boolean).forEach(x => { if (L.length < 8 && !L.some(y => y.u == x.u)) L.push(x); }); return L;
 }
 async function wpText(host, title) { const j = await fWiki(host, {action: 'query', titles: title, prop: 'extracts|langlinks', exintro: 1, explaintext: 1, lllang: 'kk', redirects: 1}), p = Object.values((j.query || {}).pages || {})[0] || {}; return {text: fClean(p.extract), kk: ((p.langlinks || [])[0] || {})['*']}; }
 const has = s => /[А-Яа-яЁё]/.test(s);
@@ -81,7 +102,7 @@ async function findData(r, q) {
     const mmv = k => val[k] && /Q174789$/.test(val[k][0].unit) ? +val[k][0].amount : 0; if (mmv('P2610') && mmv('P2049') && mmv('P2610') >= mmv('P2049')) delete val.P2610; // явная ошибка в базе
     const seen = {}; for (const k in val) { if (seen[F_PR[k]]) continue; const un = val[k][0].unit && val[k][0].unit.split('/').pop(), U1 = un ? (un in F_UN ? F_UN[un] : lb(un)) : '', s = [...new Set(val[k].map(v => v.id ? lb(v.id) : v.amount ? String(+v.amount).replace('.', ',') : v.time ? v.time.slice(1, 5) : ''))].filter(Boolean).slice(0, 4).join(v0(val[k][0]) ? ' / ' : ', '); if (s) { seen[F_PR[k]] = 1; o.sp.push(F_PR[k] + ': ' + s + (U1 ? ' ' + U1 : '')); } }
     const nm1 = r.title.replace(/^IPhone/, 'iPhone'); o.src = 'Викиданные';
-    const p18 = ((((C.P18 || [])[0] || {}).mainsnak || {}).datavalue || {}).value; if (p18) o.pics = await commonsPic(p18).catch(() => []); const sl = e.sitelinks || {}; if (sl.ruwiki) { const w = await wpText('ru.wikipedia.org', sl.ruwiki.title); if (w.text) { o.d = w.text + '\n' + F_SRC; o.src += ', Википедия'; } } if (!o.d) o.d = nm1 + (r.brand && has(r.brand) ? ': ' + r.brand : '') + '.';
+    const p18 = ((((C.P18 || [])[0] || {}).mainsnak || {}).datavalue || {}).value; const p373 = ((((C.P373 || [])[0] || {}).mainsnak || {}).datavalue || {}).value; if (p18 || p373) o.pics = await commonsPics(p18, p373).catch(() => []); const sl = e.sitelinks || {}; if (sl.ruwiki) { const w = await wpText('ru.wikipedia.org', sl.ruwiki.title); if (w.text) { o.d = w.text + '\n' + F_SRC; o.src += ', Википедия'; } } if (!o.d) o.d = nm1 + (r.brand && has(r.brand) ? ': ' + r.brand : '') + '.';
     kind = kind || fKind(r.title + ' ' + r.brand);
   } else if (r.kind == 'wp') {
     const w = await wpText('ru.wikipedia.org', r.title); if (w.text) o.d = w.text + '\n' + F_SRC; o.src = 'Википедия';
