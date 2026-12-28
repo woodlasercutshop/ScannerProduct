@@ -31,7 +31,7 @@ const Shop = (() => {
       // Каталог Казахстана открыт без входа. Число запросов ограничивает функция.
       async nct(code) { const r = await timed(c.url + '/functions/v1/jasmin-barcode?code=' + code, {headers: {apikey: c.key, Authorization: 'Bearer ' + c.key}}, 22000); if (!r.ok) throw new Error('nct ' + r.status); return r.json(); },
       find: code => call('GET', '/rest/v1/products?select=*&or=(specs.ilike.*' + code + '*,specs_kk.ilike.*' + code + '*)&limit=1').then(a => a[0] || null),
-      form: o => ({c: o.category, n: o.name || '', k: o.name_kk || '', d: o.description || '', dk: o.description_kk || '', sp: o.specs || '', sk: o.specs_kk || '', p: String(+o.price), q: String(o.stock), photo: o.photo_url || ''}),
+      form: o => ({c: o.category, n: o.name || '', k: o.name_kk || '', d: o.description || '', dk: o.description_kk || '', sp: o.specs || '', sk: o.specs_kk || '', p: String(+o.price), q: String(o.stock), photo: o.photo_url || '', by: o.photo_credit || ''}),
       async upload(b) { const p = Date.now() + '-' + Math.random().toString(36).slice(2) + '.jpg'; await call('POST', '/storage/v1/object/photos/' + p, b, {'Content-Type': 'image/jpeg'}, true); return c.url + '/storage/v1/object/public/photos/' + p; },
       async save(own, f, photo) {
         const row = {category: f.c, name: f.n || f.k, name_kk: f.k || null, description: f.d || null, description_kk: f.dk || null, specs: f.sp, specs_kk: f.sk, price: f.p, stock: f.q}; if (photo) { row.photo_url = photo; row.photo_credit = f.by || null; }
@@ -58,7 +58,7 @@ const Shop = (() => {
         s = {token: r.token, me: {name: r.user.name || r.user.phone, role: r.user.role}}; sv(K, s);
       },
       async find(code) { const a = (await api('admin')).products || []; return a.find(p => p.sku == code || (p.specs || []).some(x => ScanCore.norm(x.v_ru) == code || ScanCore.norm(x.v_kk) == code)) || null; },
-      form: o => { const L = (k, v) => (o.specs || []).filter(x => x[k] || x[v]).map(x => (x[k] ? x[k] + ': ' : '') + (x[v] || '')).join('\n'); return {['c_' + c.id]: o.category, n: o.title_ru || '', k: o.title_kk || '', d: o.desc_ru || '', dk: o.desc_kk || '', sp: L('k_ru', 'v_ru'), sk: L('k_kk', 'v_kk'), p: String(o.price), q: o.stock === null || o.stock === undefined ? '' : String(o.stock), photo: (o.photos || [])[0] || ''}; },
+      form: o => { const by = String(o.desc_ru || '').match(/(?:^|\n)Фото: ([^\n]*(?:CC|Public domain)[^\n]*)$/), L = (k, v) => (o.specs || []).filter(x => x[k] || x[v]).map(x => (x[k] ? x[k] + ': ' : '') + (x[v] || '')).join('\n'); return {['c_' + c.id]: o.category, n: o.title_ru || '', k: o.title_kk || '', d: by ? o.desc_ru.slice(0, by.index) : o.desc_ru || '', by: by ? by[1] : '', dk: o.desc_kk || '', sp: L('k_ru', 'v_ru'), sk: L('k_kk', 'v_kk'), p: String(o.price), q: o.stock === null || o.stock === undefined ? '' : String(o.stock), photo: (o.photos || [])[0] || ''}; },
       async upload(b) { const d = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(b); }); const r = await timed(c.url + '/functions/v1/' + c.fn, {method: 'POST', headers: H, body: JSON.stringify({action: 'upload', token: s && s.token, type: 'image/jpeg', data: d})}, 90000); return check(await r.json().catch(() => ({error: 'net'}))).url; },
       async save(own, f, photo) {
         const A = clean(f.sp), B = clean(f.sk), specs = A.map(([k, v], i) => { const [q, w] = A.length == B.length ? B[i] : ['', '']; return {k_ru: k, v_ru: v, k_kk: q, v_kk: w}; }); if (!A.length) B.forEach(([q, w]) => specs.push({k_ru: '', v_ru: '', k_kk: q, v_kk: w})); specs.push({k_ru: 'Штрихкод', v_ru: f.code, k_kk: 'Штрихкод', v_kk: f.code});
@@ -68,13 +68,11 @@ const Shop = (() => {
     };
   }
 
-  const S = LIST.map(c => (c.type == 'rpc' ? rpc : jasmin)(c)); let i = Math.max(0, S.findIndex(x => x.id == ld('store', '')));
+  const S = LIST.map(c => (c.type == 'rpc' ? rpc : jasmin)({...c, ck: c.type == 'rpc' ? 'c_' + c.id : 'c'}));
   const cat = S.find(x => x.nct);
   return {
-    list: S, on: S.length > 0, get cur() { return S[i]; }, set(id) { const n = S.findIndex(x => x.id == id); if (n >= 0) { i = n; sv('store', id); } },
-    get id() { return S[i] ? S[i].id : 'jasmin'; }, get in() { return !!(S[i] && S[i].in); }, out: () => S[i].out(),
-    // Поле раздела: у каждого магазина свои разделы.
-    get ck() { return S[i] && S[i].type == 'rpc' ? 'c_' + S[i].id : 'c'; },
+    // ck — поле раздела: у каждого магазина свои разделы.
+    list: S, on: S.length > 0, get: id => S.find(x => x.id == id),
     nct: code => cat ? cat.nct(code) : Promise.resolve({items: []})
   };
 })();
