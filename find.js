@@ -53,7 +53,8 @@ async function findAll(q) {
   return {list: all.sort((a, b) => b.score - a.score).slice(0, 8), ok: R.some(r => r.status == 'fulfilled')};
 }
 // Фото с открытой лицензией. Фото чужих магазинов сюда не попадают.
-const offPics = p => [['image_front_url', 'лицевая сторона|алдыңғы беті'], ['image_packaging_url', 'упаковка|қаптама'], ['image_ingredients_url', 'состав|құрамы']].filter(([k]) => /^https:\/\/images\.open(food|beauty|products)facts\.org\//.test(p[k] || '')).map(([k, l]) => ({u: p[k], l, by: p._src[3] + ', CC BY-SA 3.0'}));
+// Лицевая сторона этого же кода (auto) ставится в карточку сама. hd — тот же снимок в полном размере.
+const offPics = p => [['image_front_url', 'front', 'лицевая сторона|алдыңғы беті'], ['image_packaging_url', 'packaging', 'упаковка|қаптама'], ['image_ingredients_url', 'ingredients', 'состав|құрамы']].map(([k, n, l]) => { const d = ((p.selected_images || {})[n] || {}).display || {}; return {u: d.ru || d.kk || p[k] || '', l, auto: n == 'front', by: p._src[3] + ', CC BY-SA 3.0'}; }).filter(x => /^https:\/\/images\.open(food|beauty|products)facts\.org\//.test(x.u)).map(x => ({...x, hd: x.u.replace(/\.400\.jpg$/, '.full.jpg')}));
 async function commonsPic(file) {
   const j = await fWiki('commons.wikimedia.org', {action: 'query', titles: 'File:' + file, prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: 1000}), i = ((Object.values((j.query || {}).pages || {})[0] || {}).imageinfo || [])[0], m = i && i.extmetadata || {}, lic = (m.LicenseShortName || {}).value || '';
   if (!i || !/^(CC0|CC BY(-SA)?( |$)|Public domain)/i.test(lic) || !/^https:\/\/upload\.wikimedia\.org\//.test(i.thumburl || '')) return []; const who = String((m.Artist || {}).value || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
