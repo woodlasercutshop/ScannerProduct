@@ -1,5 +1,16 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
+<script>
+// Сканер работает на домашнем сервере. Старый адрес (GitHub Pages) открывает новый. На сервере эта часть ничего не делает.
+if (location.hostname === 'woodlasercutshop.github.io') (async function () {
+  var to = 'https://admin-home-pc.tail1934ef.ts.net:10000/ScannerProduct/' + location.search + location.hash;
+  try {
+    if (navigator.serviceWorker) { var r = await navigator.serviceWorker.getRegistration(); if (r) await r.unregister(); }
+    if (window.caches) { var k = await caches.keys(); await Promise.all(k.filter(function (x) { return x.indexOf('scanner-product-') === 0; }).map(function (x) { return caches.delete(x); })); }
+  } catch (e) { /* переход важнее */ }
+  location.replace(to);
+})();
+</script>
 <title>Scanner Product</title>
 <meta name="claude:search" content="Сканер штрихкодов для карточек товара. Человек наводит камеру на код или снимает код и упаковку, страница сама ищет товар и заполняет карточку на русском и казахском. Красный экран с рисунком штрихкода и белая форма.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,10 +18,10 @@
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Scanner">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
-<link rel="stylesheet" href="style.css?v=16"><script src="protect.js?v=16"></script></head><body>
+<link rel="stylesheet" href="style.css?v=17"><script src="protect.js?v=17"></script></head><body>
 <header><b>Scanner Product</b><span id="hd"></span></header>
 <main id="v"><p class="wait">Открываю сканер…</p></main>
 <div id="cam" hidden><video id="vid" playsinline muted></video><i></i><p id="camt" role="status"></p><div><button id="camx" type="button"></button><button id="caml" type="button" hidden></button></div><div id="camz"></div></div>
 <div id="toast" role="status"></div>
-<script src="config.js?v=16"></script><script src="lib.js?v=16"></script><script src="find.js?v=16"></script><script src="names.js?v=16"></script><script src="kinds.js?v=16"></script><script src="uhtt.js?v=16"></script><script src="scancore.js?v=16"></script><script src="shop.js?v=16"></script><script src="ai.js?v=16"></script><script src="svc.js?v=16"></script><script src="app.js?v=16"></script>
+<script src="config.js?v=17"></script><script src="lib.js?v=17"></script><script src="find.js?v=17"></script><script src="names.js?v=17"></script><script src="kinds.js?v=17"></script><script src="uhtt.js?v=17"></script><script src="scancore.js?v=17"></script><script src="shop.js?v=17"></script><script src="ai.js?v=17"></script><script src="svc.js?v=17"></script><script src="app.js?v=17"></script>
 </body></html>
