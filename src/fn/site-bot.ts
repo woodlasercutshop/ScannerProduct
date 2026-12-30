@@ -98,11 +98,17 @@ async function tg(method: string, body: unknown): Promise<Any> {
 type Out = { chat: number; body: Any; problem?: number };
 const msg = (chat: number, text: string, buttons?: Any[][], problem?: number): Out => ({ chat, problem, body: { text, parse_mode: "HTML", link_preview_options: { is_disabled: true }, ...(buttons?.length ? { reply_markup: { inline_keyboard: buttons } } : {}) } });
 async function send(list: Out[]) { if (list.length) await svc("queue", { list }); await flush(); }
+// Чат с темами: ответ идёт в ту тему, где стоит сообщение человека. Иначе ответ и кнопки попадают в другую тему.
+const topic = (list: Out[], chat: number, t?: number): Out[] => t ? list.map((o) => o.chat === chat ? { ...o, body: { ...o.body, message_thread_id: t } } : o) : list;
+const lost = (r: Any) => !r.ok && r.error_code === 400 && /thread|topic/i.test(r.description ?? "");
+// Служебное сообщение (тема создана, сообщение закреплено) не содержит слов человека. Бот на него не отвечает.
+const CONTENT = ["text", "caption", "contact", "photo", "video", "video_note", "voice", "audio", "animation", "document", "sticker", "location", "venue", "poll", "dice"];
 async function flush() {
   if (!env("TELEGRAM_BOT_TOKEN")) return 0;
   let n = 0;
   for (const m of await svc("claim") as Any[]) {
-    const r = await tg("sendMessage", { chat_id: m.chat, ...m.body });
+    let r = await tg("sendMessage", { chat_id: m.chat, ...m.body });
+    if (m.body.message_thread_id && lost(r)) { const { message_thread_id: _, ...body } = m.body; r = await tg("sendMessage", { chat_id: m.chat, ...body }); } // Темы больше нет.
     if (r.ok) n++;
     const dead = r.error_code === 403 || r.error_code === 400;
     if (r.error_code === 403 && m.chat > 0) await svc("person", { tg: m.chat, blocked: true });
@@ -302,65 +308,68 @@ async function complaint(x: { site: string; text: string; contact?: string; buye
 }
 
 async function onMessage(m: Any) {
-  if (m.chat.type !== "private" || m.from?.is_bot) return;
+  if (m.chat.type !== "private" || m.from?.is_bot || !CONTENT.some((k) => m[k] !== undefined)) return;
+  const T: number | undefined = m.message_thread_id, say = (l: Out[]) => send(topic(l, m.chat.id, T));
+  if (m.reply_to_message?.forum_topic_created) delete m.reply_to_message; // Сообщение в теме не является ответом на сообщение бота.
   const chat: number = m.chat.id, text = String(m.text ?? m.caption ?? "").trim(), code = m.from.language_code ?? "", kk = isKk(text, code);
   if (!(await svc("hit", { bucket: `tg:${chat}`, max: 60 }))) return;
   const start = /^\/start(?:@\w+)?(?:\s+(\S+))?/.exec(text), me = await svc("person", { tg: chat, blocked: false, ...(start && sites[start[1]]?.active ? { site: start[1] } : {}) });
   const staff: Any[] = me.staff, dev = staff.some((s) => s.role === "developer");
 
   // Вход продавца и разработчика: бот сверяет номер Telegram с номером в кабинете магазина.
-  if (/^\/staff/.test(text) || start?.[1] === "staff") return send([{ chat, body: { text: "Нажмите кнопку «Отправить мой номер».", reply_markup: { keyboard: [[{ text: "Отправить мой номер", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } } }]);
+  if (/^\/staff/.test(text) || start?.[1] === "staff") return say([{ chat, body: { text: "Нажмите кнопку «Отправить мой номер». Кнопка стоит внизу экрана, под полем «Сообщение».\nКнопки нет: нажмите значок клавиатуры справа в этом поле.", reply_markup: { keyboard: [[{ text: "📱 Отправить мой номер", request_contact: true }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Нажмите кнопку ниже" } } }]);
   if (m.contact) {
-    if (m.contact.user_id !== m.from.id) return send([msg(chat, "Это чужой номер. Отправьте свой номер кнопкой.")]);
+    if (m.contact.user_id !== m.from.id) return say([msg(chat, "Это чужой номер. Отправьте свой номер кнопкой.")]);
     const p = await svc("person", { tg: chat, phone: m.contact.phone_number }), isDev = p.staff.some((s: Any) => s.role === "developer");
     if (isDev) await svc("channels", { enable: chat });
     const t = p.staff.length ? `Номер найден. Вы получаете сообщения: ${p.staff.map((s: Any) => `${s.name} (${s.role === "developer" ? "разработчик" : "продавец"})`).join(", ")}.` : "Этого номера нет в списке. Проверьте номер в кабинете сайта. Потом отправьте номер снова.";
     const wait = p.staff.length ? (await svc("list", { tg: chat })).length : 0; // Проблемы, которые бот нашёл до входа.
-    return send([{ chat, body: { text: wait ? `${t}\nОткрытых проблем: ${wait}. Команда /problems покажет их.` : t, reply_markup: { remove_keyboard: true } } }, ...(isDev ? [await menu(chat)] : [])]);
+    return say([{ chat, body: { text: wait ? `${t}\nОткрытых проблем: ${wait}. Команда /problems покажет их.` : t, reply_markup: { remove_keyboard: true } } }, ...(isDev ? [await menu(chat)] : [])]);
   }
   if (staff.length) {
     // Ответ продавца на сообщение бота уходит покупателю.
     if (m.reply_to_message && text && !text.startsWith("/")) {
       const p = await svc("by_message", { chat, message: m.reply_to_message.message_id });
-      if (!p || !staff.some((s) => s.site === p.site)) return send([msg(chat, "Бот не нашёл эту проблему.")]);
-      if (!p.buyer) return send([msg(chat, p.contact ? `Покупатель писал с сайта. Свяжитесь с покупателем: ${esc(p.contact)}` : "Покупатель писал не из Telegram. Ответьте в кабинете сайта.")]);
-      if (mode === "test" && p.buyer !== chat) return send([msg(chat, "Тестовый режим. Ответ покупателю не отправлен.")]);
-      return send([msg(p.buyer, `<b>${esc(sites[p.site]?.name)}</b>\n${esc(cut(text, 2000))}`), msg(chat, "Ответ отправлен покупателю.")]);
+      if (!p || !staff.some((s) => s.site === p.site)) return say([msg(chat, "Бот не нашёл эту проблему.")]);
+      if (!p.buyer) return say([msg(chat, p.contact ? `Покупатель писал с сайта. Свяжитесь с покупателем: ${esc(p.contact)}` : "Покупатель писал не из Telegram. Ответьте в кабинете сайта.")]);
+      if (mode === "test" && p.buyer !== chat) return say([msg(chat, "Тестовый режим. Ответ покупателю не отправлен.")]);
+      return say([msg(p.buyer, `<b>${esc(sites[p.site]?.name)}</b>\n${esc(cut(text, 2000))}`), msg(chat, "Ответ отправлен покупателю.")]);
     }
     if (/^\/problems/.test(text)) {
       const l = await svc("list", { tg: chat }) as Any[];
-      return send(l.length ? l.reverse().map((p) => msg(chat, view(p, dev), buttons(p, dev), p.id)) : [msg(chat, "Открытых проблем нет.")]);
+      return say(l.length ? l.reverse().map((p) => msg(chat, view(p, dev), buttons(p, dev), p.id)) : [msg(chat, "Открытых проблем нет.")]);
     }
-    if (start || text.startsWith("/")) return send([dev ? await menu(chat) : msg(chat, `${await sellerStatus(staff)}\n\n/problems — открытые проблемы`)]);
+    if (start || text.startsWith("/")) return say([dev ? await menu(chat) : msg(chat, `${await sellerStatus(staff)}\n\n/problems — открытые проблемы`)]);
     if (dev && mode === "test" && text) return fromBuyer(); // Разработчик проверяет разговор как покупатель.
-    return send([msg(chat, "Ответьте на сообщение о проблеме. Команда /problems показывает открытые проблемы.")]);
+    return say([msg(chat, "Ответьте на сообщение о проблеме. Команда /problems показывает открытые проблемы.")]);
   }
-  if (start || text.startsWith("/")) return send([msg(chat, HELLO(kk)), ...(me.site || Object.values(sites).filter((s) => s.active).length < 2 ? [] : [await pickSite(chat, kk)])]);
+  if (start || text.startsWith("/")) return say([msg(chat, HELLO(kk)), ...(me.site || Object.values(sites).filter((s) => s.active).length < 2 ? [] : [await pickSite(chat, kk)])]);
   return fromBuyer();
 
   async function fromBuyer() {
-    if (!text) return send([msg(chat, kk ? "Мәселені мәтінмен жазыңыз." : "Опишите проблему текстом.")]);
-    if (!(await svc("hit", { bucket: `buyer:${chat}`, max: 10 }))) return send([msg(chat, kk ? "Хабарлама тым көп. Кейін жазыңыз." : "Слишком много сообщений. Напишите позже.")]);
+    if (!text) return say([msg(chat, kk ? "Мәселені мәтінмен жазыңыз." : "Опишите проблему текстом.")]);
+    if (!(await svc("hit", { bucket: `buyer:${chat}`, max: 10 }))) return say([msg(chat, kk ? "Хабарлама тым көп. Кейін жазыңыз." : "Слишком много сообщений. Напишите позже.")]);
     const on = Object.values(sites).filter((s) => s.active), site = sites[me.site]?.active ? me.site : on.length === 1 ? on[0].id : "";
-    if (!site) { await svc("person", { tg: chat, waiting: cut(text, 1000) }); return send([await pickSite(chat, kk)]); }
-    return answer(chat, site, text, code);
+    if (!site) { await svc("person", { tg: chat, waiting: cut(text, 1000) }); return say([await pickSite(chat, kk)]); }
+    return answer(chat, site, text, code, T);
   }
 }
-async function answer(chat: number, site: string, text: string, code: string) {
+async function answer(chat: number, site: string, text: string, code: string, T?: number) {
   const r = await complaint({ site, text, buyer: chat, code }), kk = r.kk;
   const b = r.problem && r.ready ? [[{ text: kk ? "Көмектесті" : "Помогло", callback_data: `h:${r.problem.id}` }, { text: kk ? "Көмектеспеді" : "Не помогло", callback_data: `n:${r.problem.id}` }]] : undefined;
-  return send([msg(chat, esc(r.text), b), ...r.out]);
+  return send([...topic([msg(chat, esc(r.text), b)], chat, T), ...r.out]);
 }
 const sellerStatus = async (staff: Any[]) => { const l = await svc("report") as Any[]; return l.filter((x) => staff.some((s) => s.site === x.site)).map((x) => `${x.ok === false ? "🔴 Не работает" : "🟢 Работает"}: <b>${esc(x.name)}</b>. Открытых проблем: ${x.open}.`).join("\n"); };
 
 async function onButton(q: Any) {
   const chat: number = q.from.id, [k, id] = String(q.data ?? "").split(/:(.*)/s), me = await svc("person", { tg: chat }), dev = me.staff.some((s: Any) => s.role === "developer");
+  const T: number | undefined = q.message?.message_thread_id, say = (l: Out[]) => send(topic(l, chat, T));
   const ok = (text = "") => tg("answerCallbackQuery", { callback_query_id: q.id, text });
   const note = (t: string) => q.message?.chat?.type === "private" ? tg("editMessageReplyMarkup", { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: t ? [[{ text: t, callback_data: "x:" }]] : [] } }) : null;
   if (k === "w") { // покупатель выбрал сайт
     if (!sites[id]?.active) return ok();
     await svc("person", { tg: chat, site: id, waiting: "" }); await ok(sites[id].name); await note(`✓ ${sites[id].name}`);
-    return me.waiting ? answer(chat, id, me.waiting, q.from.language_code ?? "") : send([msg(chat, isKk("", q.from.language_code) ? "Мәселені жазыңыз." : "Опишите проблему.")]);
+    return me.waiting ? answer(chat, id, me.waiting, q.from.language_code ?? "", T) : say([msg(chat, isKk("", q.from.language_code) ? "Мәселені жазыңыз." : "Опишите проблему.")]);
   }
   if (/^[hnsd]$/.test(k)) {
     const p = await svc("problem", { id: Number(id) || 0 }); if (!p) return ok();
@@ -368,24 +377,24 @@ async function onButton(q: Any) {
       if (p.buyer !== chat) return ok();
       const kk = isKk(p.text, q.from.language_code); await note(k === "h" ? (kk ? "✓ Көмектесті" : "✓ Помогло") : (kk ? "Жауап күтіңіз" : "Ждите ответа"));
       if (k === "h") { await svc("solve", { id: p.id, by: `buyer` }); return ok(kk ? "Рақмет!" : "Спасибо!"); }
-      await ok(); return send([msg(chat, kk ? "Мен адамды шақырдым. Сізге жауап береді." : "Я позвал человека. Вы получите ответ."), ...await call(p, "Готовый ответ не помог покупателю.")]);
+      await ok(); return say([msg(chat, kk ? "Мен адамды шақырдым. Сізге жауап береді." : "Я позвал человека. Вы получите ответ."), ...await call(p, "Готовый ответ не помог покупателю.")]);
     }
     if (!me.staff.some((s: Any) => s.site === p.site)) return ok("Нет доступа");
     if (k === "s") {
       const r = await svc("solve", { id: p.id, by: `tg${chat}` }); await ok(r ? "Проблема закрыта" : "Проблема уже закрыта"); await note("✅ Решено");
-      return r ? send(await solved(r, "human")) : null;
+      return r ? say(await solved(r, "human")) : null;
     }
-    await ok("Разработчик получил вызов"); await note("🛠 Разработчик вызван"); return send(await call(p, "Продавец зовёт вас."));
+    await ok("Разработчик получил вызов"); await note("🛠 Разработчик вызван"); return say(await call(p, "Продавец зовёт вас."));
   }
   if (!dev) return ok();
-  if (k === "m" && (id === "live" || id === "test")) { await svc("settings", { set: { mode: id } }); mode = id; await ok(id === "live" ? "Рабочий режим" : "Тестовый режим"); return send([await menu(chat)]); }
-  if (k === "a") { const p = await svc("problem", { id: Number(id) || 0 }); await ok(); if (!p || p.status !== "open") return note("Проблема уже закрыта"); const l = await onAir(p); await note(l.length ? "✓ Отправлено в канал" : "Канал выключен"); return send(l); }
-  if (k === "t") { await ok("Бот создаёт пробные проблемы"); return send(await trial()); }
-  if (k === "c") { await svc("channels", { toggle: Number(id) }); await ok(); return send([await menu(chat)]); }
+  if (k === "m" && (id === "live" || id === "test")) { await svc("settings", { set: { mode: id } }); mode = id; await ok(id === "live" ? "Рабочий режим" : "Тестовый режим"); return say([await menu(chat)]); }
+  if (k === "a") { const p = await svc("problem", { id: Number(id) || 0 }); await ok(); if (!p || p.status !== "open") return note("Проблема уже закрыта"); const l = await onAir(p); await note(l.length ? "✓ Отправлено в канал" : "Канал выключен"); return say(l); }
+  if (k === "t") { await ok("Бот создаёт пробные проблемы"); return say(await trial()); }
+  if (k === "c") { await svc("channels", { toggle: Number(id) }); await ok(); return say([await menu(chat)]); }
   if (k === "f") {
     const text = `❓ <b>Частые проблемы</b>\n\n${TOPICS.filter((t) => t.ru).map((t) => `<b>${t.name}.</b> ${t.ru}`).join("\n\n")}`;
-    if (id === "ask") { await ok(); return send([msg(chat, `Этот текст увидят все в канале:\n\n${text}`, [[{ text: "Отправить в канал", callback_data: "f:go" }]])]); }
-    if (id === "go") { await ok("Текст отправлен"); await note("✓ Отправлено"); return send((await svc("channels") as Any[]).filter((c) => c.on_air).map((c) => msg(c.chat, text))); }
+    if (id === "ask") { await ok(); return say([msg(chat, `Этот текст увидят все в канале:\n\n${text}`, [[{ text: "Отправить в канал", callback_data: "f:go" }]])]); }
+    if (id === "go") { await ok("Текст отправлен"); await note("✓ Отправлено"); return say((await svc("channels") as Any[]).filter((c) => c.on_air).map((c) => msg(c.chat, text))); }
   }
   return ok();
 }
