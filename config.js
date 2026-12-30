@@ -1,6 +1,6 @@
 // Открытые данные проекта. Секретные ключи (service role, sb_secret_) сюда НЕ вставляйте.
 // Новый магазин: добавьте строку в STORES. type: "jasmin" — таблицы магазина «Жасмин», "rpc" — магазины на основе Rise, "bridge" — страница связи bridge.html на сайте приложения.
-// off: true скрывает магазин. Nurgul Cleaning Almaty откроется, когда на его сайте появится bridge.html.
+// off: true скрывает магазин. Nurgul Cleaning Almaty принимает только товары со штрихкодом. svc: true открыл бы карточки услуг, они скрыты по решению пользователя.
 window.JSCAN = (() => {
   const URL = "https://diolhyjjjkvzlnxosvpb.supabase.co", PUB = "sb_publishable_H8IQTCIM6fjS68jElRstng_bqMXc_MR";
   return {
@@ -8,7 +8,7 @@ window.JSCAN = (() => {
       {id: "jasmin", name: "Жасмин", type: "jasmin", url: "https://admin-home-pc.tail1934ef.ts.net:10000/Jasmin", key: "home"},
       {id: "rise", name: "Rise", type: "rpc", url: URL, key: PUB, rpc: "api", fn: "rise"},
       {id: "wlc", name: "WoodLasercut", type: "rpc", url: URL, key: PUB, rpc: "wlc_api", fn: "wlc"},
-      {id: "nurgul", name: "Nurgul Cleaning Almaty", type: "bridge", url: "https://admin-home-pc.tail1934ef.ts.net:8443/NurgulCleaningAlmaty/bridge.html", img: "https://admin-home-pc.tail1934ef.ts.net:8443/api/nurgul?img=", off: true}
+      {id: "nurgul", name: "Nurgul Cleaning Almaty", type: "bridge", url: "https://admin-home-pc.tail1934ef.ts.net:8443/NurgulCleaningAlmaty/bridge.html", img: "https://admin-home-pc.tail1934ef.ts.net:8443/api/nurgul?img="}
     ],
     APP: "",    // адрес приложения-сканера. Нужен только личной странице Claude.
     CLAUDE: "https://claude.ai/artifact/11PYtNGgNQvpmGwt95uv7J"  // личная страница «Scanner Product» на claude.ai. Пусто: кнопка «Собрать с Claude» скрыта.

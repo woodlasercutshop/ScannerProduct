@@ -15,10 +15,11 @@ function remember(done) { if (!S.code) return; const L = hist().filter(x => x.co
    S.to[id] — писать ли в магазин. S.tm[id] — продавец решил это сам. S.hand[ck] — раздел выбрал продавец. */
 let LG = null, CT = {}; // LG — магазин, в который входит продавец
 const CLS = {id: '', ck: 'c'}; // личная страница Claude: магазинов нет, раздел один
-const shops = () => CL ? [CLS] : Shop.list;
+const fits = x => !x.one || !isMan(S.code); // Nurgul Cleaning Almaty принимает только товары со штрихкодом
+const shops = () => CL ? [CLS] : Shop.list.filter(fits);
 const catsOf = x => x.ck == 'c' ? ALLC : CT[x.id] || [];
 const names = L => L.map(x => '«' + x.name + '»').join(', ');
-const aims = () => Shop.list.filter(x => S.to[x.id]);
+const aims = () => Shop.list.filter(x => S.to[x.id] && fits(x));
 async function loadCats() { if (CL) return; oneCheck(); await Promise.all(Shop.list.filter(x => x.ck != 'c' && !CT[x.id]).map(async x => { try { CT[x.id] = await x.cats(); } catch (e) { console.warn(e); } })); if (S.v == 'card') { read(); draw(); autoCat(); } }
 // Магазин отмечается сам, если товар в нём уже есть или у магазина есть подходящий раздел. «Жасмин» продаёт всё. Nurgul Cleaning Almaty продаёт средства для уборки.
 function autoTo() { if (CL) return; const any = Shop.list.some(x => x.in); Shop.list.forEach(x => { if (!S.tm[x.id]) S.to[x.id] = x.ck == 'c' ? x.in || !any : x.in && !!(S.owns[x.id] || (x.one ? S.f.c == 'clean' : S.f[x.ck])); }); }
@@ -47,7 +48,7 @@ function useBox(x) {
   const sw = (id, l) => `<label class="ck"><input type="checkbox" id="${id}" ${f[id] ? 'checked' : ''}><span><b>${l}</b></span></label>`;
   return sw('nb', t('Продавать клиенту|Клиентке сату')) + sw('nu', t('Использовать в уборке|Тазалауда қолдану')) + (f.nu ? `<label for="np">${t('Цена за одну уборку, ₸ (0: без доплаты)|Бір тазалау бағасы, ₸ (0: қосымша ақысыз)')}</label><input id="np" inputmode="numeric" value="${E(f.np)}">` : '') + `<p class="m">${t('Приложение хранит одно фото и до 500 знаков описания.|Қолданба бір фото және 500 таңбаға дейін сипаттама сақтайды.')}</p>`;
 }
-const stores = () => `<h2>${t('Куда записать товар|Тауарды қайда жазу керек')}</h2><p class="m">${t('Отметьте магазины. Кнопка внизу запишет товар только в них.|Дүкендерді белгілеңіз. Төмендегі түйме тауарды тек соларға жазады.')}</p>${Shop.list.map(x => { const o = S.owns[x.id], on = !!S.to[x.id]; return `<div class="sw" data-on="${on}"><label><input type="checkbox" data-to="${x.id}" ${on ? 'checked' : ''}><span><b>${E(x.name)}</b><small>${E(stat(x))}</small></span></label>${on && !x.in ? `<button class="b o" type="button" data-in="${x.id}">${t('Войти|Кіру')}</button>` : ''}${on && o ? `<p class="m">${S.os == x.id ? t('Кнопка обновит этот товар.|Түйме осы тауарды жаңартады.') : t('Кнопка обновит цену, количество и то, что вы здесь исправите.|Түйме бағасын, санын және осында түзеткеніңізді жаңартады.')}</p>` : ''}${on ? sel(x) + (x.one ? useBox(x) : '') : ''}</div>`; }).join('')}`;
+const stores = () => `<h2>${t('Куда записать товар|Тауарды қайда жазу керек')}</h2><p class="m">${t('Отметьте магазины. Кнопка внизу запишет товар только в них.|Дүкендерді белгілеңіз. Төмендегі түйме тауарды тек соларға жазады.')}</p>${Shop.list.filter(fits).map(x => { const o = S.owns[x.id], on = !!S.to[x.id]; return `<div class="sw" data-on="${on}"><label><input type="checkbox" data-to="${x.id}" ${on ? 'checked' : ''}><span><b>${E(x.name)}</b><small>${E(stat(x))}</small></span></label>${on && !x.in ? `<button class="b o" type="button" data-in="${x.id}">${t('Войти|Кіру')}</button>` : ''}${on && o ? `<p class="m">${S.os == x.id ? t('Кнопка обновит этот товар.|Түйме осы тауарды жаңартады.') : t('Кнопка обновит цену, количество и то, что вы здесь исправите.|Түйме бағасын, санын және осында түзеткеніңізді жаңартады.')}</p>` : ''}${on ? sel(x) + (x.one ? useBox(x) : '') : ''}</div>`; }).join('')}`;
 const accts = () => `<h2>${t('Магазины|Дүкендер')}</h2><p class="m">${t('Войдите в каждый магазин один раз. Сканер будет связан с ними.|Әр дүкенге бір рет кіріңіз. Сканер солармен байланысады.')}</p><div class="st">${Shop.list.map(x => `<button type="button" ${x.in ? `data-out="${x.id}"` : `data-in="${x.id}"`} aria-pressed="${!!x.in}">${E(x.name)}<small>${x.in ? t('связан · выйти|байланысты · шығу') : t('войти|кіру')}</small></button>`).join('')}</div>`;
 /* ===== Рисунок: прочитанный штрихкод ===== */
 const ART = (() => { const w = [3, 1, 2, 5, 1, 3, 1, 4, 2, 1, 5, 2, 1, 3, 4, 1, 2, 2, 5, 1, 3, 1, 4, 1, 2, 3, 1, 5, 2, 1, 3, 2]; let x = 10, s = ''; w.forEach((a, i) => { if (i % 2 == 0) s += `<rect x="${x}" y="${i % 6 ? 26 : 18}" width="${a * 3}" height="${i % 6 ? 108 : 124}"/>`; x += a * 3 + 1; }); return `<svg class="art" viewBox="0 0 300 160" role="img" aria-label="${t('Штрихкод прочитан|Штрихкод оқылды')}"><rect x="0" y="6" width="300" height="148" rx="16" fill="#fff"/><g fill="#2b1216">${s}</g><g transform="translate(246 100)"><circle r="46" fill="#fff"/><circle r="37" fill="#c8102e"/><path d="M-17 1 -5 13 18 -12" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g><rect x="-4" y="76" width="308" height="5" rx="2" fill="#ffc928"/></svg>`; })();
@@ -136,7 +137,7 @@ async function findSame(L, exact) {
   return out.slice(0, 5);
 }
 async function same() {
-  if (!isMan(S.code) || S.os) return; const c = S.code, k = S.f.n + '|' + S.f.k; if (k == S.sk0) return; S.sk0 = k; let L = []; try { L = await findSame(Shop.list.filter(x => x.in)); } catch (e) { console.warn(e); return; }
+  if (!isMan(S.code) || S.os) return; const c = S.code, k = S.f.n + '|' + S.f.k; if (k == S.sk0) return; S.sk0 = k; let L = []; try { L = await findSame(Shop.list.filter(x => x.in && fits(x))); } catch (e) { console.warn(e); return; }
   await calm(); if (S.code != c || S.os || S.sk0 != k) return; S.same = L; const e = $('#same'); if (e) e.innerHTML = sameBox();
 }
 async function openSame(i) {
