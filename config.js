@@ -5,7 +5,7 @@ window.JSCAN = (() => {
   const URL = "https://diolhyjjjkvzlnxosvpb.supabase.co", PUB = "sb_publishable_H8IQTCIM6fjS68jElRstng_bqMXc_MR";
   return {
     STORES: [
-      {id: "jasmin", name: "Жасмин", type: "jasmin", url: URL, key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRpb2xoeWpqamt2emxueG9zdnBiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0MDM4NTAsImV4cCI6MjExMTk3OTg1MH0.L9mUFRtmmfgIHy6oS2oIXGmQdswMI8CvRCZd8TanX5o"},
+      {id: "jasmin", name: "Жасмин", type: "jasmin", url: "https://admin-home-pc.tail1934ef.ts.net:10000/Jasmin", key: "home"},
       {id: "rise", name: "Rise", type: "rpc", url: URL, key: PUB, rpc: "api", fn: "rise"},
       {id: "wlc", name: "WoodLasercut", type: "rpc", url: URL, key: PUB, rpc: "wlc_api", fn: "wlc"},
       {id: "nurgul", name: "Nurgul Cleaning Almaty", type: "bridge", url: "https://admin-home-pc.tail1934ef.ts.net:8443/NurgulCleaningAlmaty/bridge.html", img: "https://admin-home-pc.tail1934ef.ts.net:8443/api/nurgul?img=", off: true}
