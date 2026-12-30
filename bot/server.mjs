@@ -334,8 +334,8 @@ function Types(options = {}) {
   function resolve(type) {
     return typeof type === "string" ? oids[type] || 0 : type;
   }
-  function decoder(oid, parse3) {
-    return parse3 === number && (oid === 21 || oid === 23 || oid === 26) ? integer : parse3 === bool && oid === 16 ? boolean : parse3 === parseTimestamptz && oid === 1184 ? timestamptz : parse3 === parseDate && (oid === 1114 || oid === 1082) ? utcStamp : oid in decoders && decoders[oid].parse === parse3 ? decoders[oid].decode : null;
+  function decoder(oid, parse4) {
+    return parse4 === number && (oid === 21 || oid === 23 || oid === 26) ? integer : parse4 === bool && oid === 16 ? boolean : parse4 === parseTimestamptz && oid === 1184 ? timestamptz : parse4 === parseDate && (oid === 1114 || oid === 1082) ? utcStamp : oid in decoders && decoders[oid].parse === parse4 ? decoders[oid].decode : null;
   }
   function register(xs) {
     Object.values(xs).forEach((x) => {
@@ -354,8 +354,8 @@ function Types(options = {}) {
     if (oid in bases)
       return parsers[oid] = parser(bases[oid]);
     if (oid in elements) {
-      const [element, delimiter] = elements[oid], parse3 = parser(element);
-      return parsers[oid] = (x) => parseArray(x, parse3 === identity ? null : parse3, delimiter);
+      const [element, delimiter] = elements[oid], parse4 = parser(element);
+      return parsers[oid] = (x) => parseArray(x, parse4 === identity ? null : parse4, delimiter);
     }
     return identity;
   }
@@ -408,7 +408,7 @@ var Parameter = class {
 function infer(x) {
   return x instanceof Parameter ? x.type : x instanceof Date ? 1184 : x instanceof Uint8Array ? 17 : temporal(x) ? temporals.get(x[Symbol.toStringTag])[0] : x === true || x === false ? 16 : typeof x === "bigint" ? 20 : Array.isArray(x) ? arrays[infer(x[0])] || 0 : 0;
 }
-function parseArray(x, parse3, delimiter = ",") {
+function parseArray(x, parse4, delimiter = ",") {
   let i = x[0] === "[" ? x.indexOf("=") + 1 : 0, slash = 0;
   return level();
   function level() {
@@ -432,13 +432,13 @@ function parseArray(x, parse3, delimiter = ",") {
           break;
         s = s ? s + x.slice(start3, quote) : x.slice(start3, quote);
         i = quote + 1;
-        xs.push(parse3 ? parse3(s) : s);
+        xs.push(parse4 ? parse4(s) : s);
       } else {
         const start3 = i;
         while (x[i] !== delimiter && x[i] !== "}" && i < x.length)
           i++;
         const s = x.slice(start3, i);
-        xs.push(s === "NULL" ? null : parse3 ? parse3(s) : s);
+        xs.push(s === "NULL" ? null : parse4 ? parse4(s) : s);
       }
       x[i] === delimiter && i++;
     }
@@ -2698,7 +2698,7 @@ function Connection(ready, options, events) {
     const typed = !inferred(built);
     name && (x.fresh = Entry(name, x, typed ? built.oids : null));
     current && close(out, "S", name);
-    parse3(x, name, statement2.text, built.oids);
+    parse4(x, name, statement2.text, built.oids);
     describe(out, "S", name);
     if (!typed && !loose(x, built)) {
       flush(out);
@@ -2739,7 +2739,7 @@ function Connection(ready, options, events) {
     }
     return out2;
   }
-  function parse3(x, name, text3, oids) {
+  function parse4(x, name, text3, oids) {
     parse(out, name, text3, oids);
     x.parses.push(name);
   }
@@ -4599,7 +4599,7 @@ function Subscribe(postgres2, options) {
     return current;
   }
   function Stream3(stream) {
-    const relations = {};
+    const relations2 = {};
     let acked = 0n, received = 0n, transaction2 = null, queue2 = null, failed = false, stopped = false, timer2 = timers.setTimeout(tick, statusInterval), soon = null;
     stream.on("data", data);
     stream.on("error", (error2) => failed || report(error2));
@@ -4612,7 +4612,7 @@ function Subscribe(postgres2, options) {
     function data(x) {
       if (x[0] === 119) {
         received = max(received, x.readBigUInt64BE(9));
-        parse2(x.subarray(25), relations, sql2.options.parsers, message, options.transform);
+        parse2(x.subarray(25), relations2, sql2.options.parsers, message, options.transform);
       } else if (x[0] === 107) {
         received = max(received, x.readBigUInt64BE(1));
         idle() && (acked = max(acked, received));
@@ -4743,11 +4743,11 @@ function max(a, b) {
 function Time(x) {
   return new Date(Date.UTC(2e3, 0, 1) + Number(x / 1000n));
 }
-function parse2(x, relations, parsers, message, transform) {
+function parse2(x, relations2, parsers, message, transform) {
   const type = x[0];
   if (type === 82) {
     let i = 1;
-    const r = relations[x.readUInt32BE(i)] = {
+    const r = relations2[x.readUInt32BE(i)] = {
       schema: x.toString("utf8", i += 4, i = x.indexOf(0, i)) || "pg_catalog",
       table: x.toString("utf8", i + 1, i = x.indexOf(0, i + 1)),
       columns: Array(x.readUInt16BE(i += 2)),
@@ -4771,11 +4771,11 @@ function parse2(x, relations, parsers, message, transform) {
   } else if (type === 67) {
     message("commit", { lsn: x.readBigUInt64BE(2), end: x.readBigUInt64BE(10) });
   } else if (type === 73) {
-    const relation = relations[x.readUInt32BE(1)];
+    const relation = relations2[x.readUInt32BE(1)];
     message("change", tuples(x, relation.columns, 8, transform).row, { command: "insert", relation });
   } else if (type === 68) {
     let i = 1;
-    const relation = relations[x.readUInt32BE(i)];
+    const relation = relations2[x.readUInt32BE(i)];
     i += 4;
     const key2 = x[i] === 75;
     message(
@@ -4785,7 +4785,7 @@ function parse2(x, relations, parsers, message, transform) {
     );
   } else if (type === 85) {
     let i = 1;
-    const relation = relations[x.readUInt32BE(i)];
+    const relation = relations2[x.readUInt32BE(i)];
     i += 4;
     const key2 = x[i] === 75;
     const xs = key2 || x[i] === 79 ? tuples(x, relation.columns, i += 3, transform) : null;
@@ -4797,7 +4797,7 @@ function parse2(x, relations, parsers, message, transform) {
     for (let i = 0; i < count; i++) {
       message("change", null, {
         command: "truncate",
-        relation: relations[x.readUInt32BE(6 + i * 4)],
+        relation: relations2[x.readUInt32BE(6 + i * 4)],
         cascade: (flags & 1) === 1,
         restartIdentity: (flags & 2) === 2
       });
@@ -5510,6 +5510,75 @@ function view(known, get) {
   });
 }
 
+// src/embed.mjs
+async function relations(sql2) {
+  const R3 = /* @__PURE__ */ new Map(), add = (a, b, r) => {
+    const k = a + ">" + b;
+    if (R3.has(k)) R3.set(k, null);
+    else R3.set(k, r);
+  };
+  for (const r of await sql2`select c.conname n, a.relname a, b.relname b, (select array_agg(x.attname::text order by k.i) from unnest(c.conkey) with ordinality k(n, i) join pg_attribute x on x.attrelid = a.oid and x.attnum = k.n) ac,
+    (select array_agg(x.attname::text order by k.i) from unnest(c.confkey) with ordinality k(n, i) join pg_attribute x on x.attrelid = b.oid and x.attnum = k.n) bc
+    from pg_constraint c join pg_class a on a.oid = c.conrelid join pg_class b on b.oid = c.confrelid where c.contype = 'f' and a.relnamespace = 'public'::regnamespace and b.relnamespace = 'public'::regnamespace`) {
+    add(r.a, r.b, { one: true, on: r.ac.map((x, i) => [x, r.bc[i]]) });
+    add(r.b, r.a, { one: false, on: r.bc.map((x, i) => [x, r.ac[i]]) });
+  }
+  return R3;
+}
+function parse3(s, bad) {
+  let i = 0;
+  const level = (d2) => {
+    const o2 = [];
+    if (d2 > 6) throw bad("select is too deep");
+    for (; ; ) {
+      const m = /^(?:([\w]+):)?(\*|\w+)(?:!(inner|left))?/.exec(s.slice(i));
+      if (!m) throw bad("failed to parse select");
+      i += m[0].length;
+      if (s[i] === "(") {
+        i++;
+        const kids = level(d2 + 1);
+        if (s[i] !== ")") throw bad("failed to parse select");
+        i++;
+        o2.push({ name: m[2], as: m[1] || m[2], inner: m[3] === "inner", kids });
+      } else {
+        if (m[3]) throw bad("failed to parse select");
+        o2.push({ col: m[2], as: m[1] });
+      }
+      if (s[i] !== ",") return o2;
+      i++;
+    }
+  };
+  const o = level(0);
+  if (i !== s.length) throw bad("failed to parse select");
+  return o;
+}
+function build2(h, table, tree, filters) {
+  let n = 0;
+  const go = (t, a, nodes, fs4, join) => {
+    const cols = [], w = [...join];
+    for (const [k, v] of fs4) if (!k.includes(".")) w.push(h.cond(t, k, v, h.arg, a + "."));
+    const names = new Set(nodes.filter((x) => x.kids).map((x) => x.name));
+    for (const [k] of fs4) if (k.includes(".") && !names.has(k.split(".")[0])) throw h.bad(`'${k.split(".")[0]}' is not an embedded resource in this request`);
+    for (const x of nodes) {
+      if (!x.kids) {
+        if (x.col === "*") for (const c2 of h.T.get(t)) cols.push([c2, `${a}.${h.id(c2)}`]);
+        else cols.push([x.as || x.col, `${a}.${h.col(t, x.col)}`]);
+        continue;
+      }
+      const r = h.R.get(t + ">" + x.name);
+      if (!r) throw h.bad(`Could not find a relationship between '${t}' and '${x.name}'`);
+      const b = "e" + ++n, on = r.on.map(([p2, q2]) => `${b}.${h.id(q2)} = ${a}.${h.id(p2)}`), sub = fs4.filter((f2) => f2[0].startsWith(x.name + ".")).map(([k, v]) => [k.slice(x.name.length + 1), v]);
+      const q = go(x.name, b, x.kids, sub, on);
+      cols.push([x.as, r.one ? `(select ${q.json} from public.${h.id(x.name)} ${b}${q.where} limit 1)` : `(select coalesce(json_agg(${q.json}), '[]') from public.${h.id(x.name)} ${b}${q.where})`]);
+      if (x.inner) w.push(`exists (select 1 from public.${h.id(x.name)} ${b}${q.where})`);
+    }
+    const parts3 = [];
+    for (let i = 0; i < cols.length; i += 40) parts3.push(`jsonb_build_object(${cols.slice(i, i + 40).map(([k, v]) => `'${k.replace(/'/g, "''")}', ${v}`).join(", ")})`);
+    return { json: parts3.join(" || ") || "'{}'::jsonb", where: w.length ? " where " + w.join(" and ") : "" };
+  };
+  return go(table, "t", tree, filters, []);
+}
+
 // fn:site-bot
 function start2(Deno, fetch2) {
   const env = (k) => Deno.env.get(k) ?? "";
@@ -6065,7 +6134,7 @@ ${view2(p2, true)}`, buttons(p2, true), p2.id));
     const s = Object.values(sites).find((x) => x.active && x.id === p2.site);
     if (!s || req.headers.get("origin") !== new URL(s.url).origin) return reply2({ error: "site" }, 403);
     const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim(), day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10), visitor = (await mac(env("TELEGRAM_BOT_TOKEN") || KEY, `${day}|${ip}`)).slice(0, 16);
-    const free = async (kind2, one2, all) => await svc("hit", { bucket: `${kind2}:${visitor}`, max: one2 }) && await svc("hit", { bucket: `${kind2}:${s.id}`, max: all });
+    const free = async (kind2, one3, all) => await svc("hit", { bucket: `${kind2}:${visitor}`, max: one3 }) && await svc("hit", { bucket: `${kind2}:${s.id}`, max: all });
     if (p2.action === "complaint") {
       const text3 = String(p2.text ?? "").trim();
       if (text3.length < 3 || text3.length > 2e3) return reply2({ error: "text" });
@@ -6150,8 +6219,8 @@ var gz = promisify(zlib.gzip);
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 var JWT;
 var LIVE = false;
-var IS = { rise: false, wood: false, jasmin: false, bot: true, zharnama: false };
-var CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, prefer, accept, range, x-client-info", "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS", "Access-Control-Max-Age": "86400" };
+var IS = { rise: false, wood: false, jasmin: false, bot: true, zharnama: false, market: false };
+var CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, prefer, accept, range, range-unit, x-client-info, accept-profile, content-profile, x-supabase-api-version", "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS", "Access-Control-Max-Age": "86400", "Access-Control-Expose-Headers": "content-range" };
 var raw = (text3, status = 200, h = {}) => new Response(text3, { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...h } });
 var reply = (x, status = 200) => raw(JSON.stringify(x), status);
 var Bad = class extends Error {
@@ -6200,12 +6269,14 @@ var as = (w, f2) => sql.begin(async (t) => {
   await t`select set_config('role', ${w.role}, true), set_config('request.jwt.claims', ${w.claims}, true)`;
   return f2(t);
 });
+var R2;
 var T = /* @__PURE__ */ new Map();
 var F = /* @__PURE__ */ new Map();
 var id = (x) => '"' + String(x).replace(/"/g, '""') + '"';
 async function catalog() {
   T.clear();
   F.clear();
+  R2 = await relations(sql);
   for (const r of await sql`select c.relname t, array_agg(a.attname::text) c from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped group by 1`) T.set(r.t, new Set(r.c));
   for (const r of await sql`select p.proname n, coalesce(p.proargnames, '{}') a, array(select format_type(x, null) from unnest(p.proargtypes) with ordinality q(x, i) order by i) t, p.prorettype = 'void'::regtype v from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype`) F.set(r.n, { args: r.t.map((t, i) => [r.a[i], t]), void: r.v });
 }
@@ -6214,10 +6285,10 @@ var col = (t, c2) => {
   return id(c2);
 };
 var OPS = { eq: "=", neq: "<>", gt: ">", gte: ">=", lt: "<", lte: "<=" };
-function cond(t, c2, x, arg) {
+function cond(t, c2, x, arg, a = "") {
   const m = /^(not\.)?(eq|neq|gt|gte|lt|lte|like|ilike|is|in)\.([\s\S]*)$/.exec(x);
   if (!m) throw new Bad(400, "failed to parse filter", "PGRST100");
-  const [, no, op, v] = m, k = col(t, c2);
+  const [, no, op, v] = m, k = a + col(t, c2);
   let s;
   if (op === "is") {
     if (!/^(null|true|false)$/.test(v)) throw new Bad(400, "failed to parse filter", "PGRST100");
@@ -6283,6 +6354,39 @@ function orlist(v) {
   return o;
 }
 var LIM = 1e3;
+function one2(req, text3, st) {
+  if (!/vnd\.pgrst\.object/.test(req.headers.get("accept") || "")) return raw(text3, st);
+  const l = JSON.parse(text3);
+  if (l.length !== 1) throw new Bad(406, "JSON object requested, multiple (or no) rows returned", "PGRST116");
+  return raw(JSON.stringify(l[0]), st);
+}
+async function deep(req, name, q, w) {
+  const A = [], arg = (v) => {
+    A.push(String(v));
+    return `$${A.length}::text`;
+  }, bad = (x2) => new Bad(400, x2, "PGRST100"), skip2 = ["select", "order", "limit", "offset", "on_conflict", "columns"];
+  const fs4 = [...q].filter(([k]) => !skip2.includes(k));
+  if (fs4.some(([k]) => !/^\w+(\.\w+)*$/.test(k) || k === "or" || k === "and")) throw bad("failed to parse filter");
+  const x = build2({ T, R: R2, id, col, cond, arg, bad }, name, parse3((q.get("select") || "*").replace(/\s+/g, ""), bad), fs4), from = `from public.${id(name)} t${x.where}`;
+  const n = (k) => {
+    const v = q.get(k);
+    if (v === null) return null;
+    if (!/^\d{1,9}$/.test(v)) throw bad("bad " + k);
+    return +v;
+  };
+  const count = /count=exact/.test(req.headers.get("prefer") || "");
+  const ord = (q.get("order") || "").split(",").filter(Boolean).map((o2) => {
+    const [c2, ...d2] = o2.split(".");
+    return `t.${col(name, c2)}${d2.includes("desc") ? " desc" : ""}${d2.includes("nullsfirst") ? " nulls first" : d2.includes("nullslast") ? " nulls last" : ""}`;
+  });
+  const [rows, all] = await as(w, async (t) => [
+    req.method === "HEAD" ? [{ r: "[]" }] : await t.unsafe(`select coalesce(json_agg(x.j), '[]')::text r from (select ${x.json} j ${from}${ord.length ? " order by " + ord.join(", ") : ""} limit ${Math.min(n("limit") ?? LIM, LIM)} offset ${n("offset") ?? 0}) x`, A),
+    count ? +(await t.unsafe(`select count(*) n from (select ${x.json} j ${from}) x`, A))[0].n : null
+  ]);
+  const o = one2(req, rows[0].r, 200);
+  if (count) o.headers.set("Content-Range", `*/${all}`);
+  return o;
+}
 async function rest(req, url, w) {
   const name = decodeURIComponent(url.pathname.slice(9)), q = url.searchParams, m = req.method;
   if (name.startsWith("rpc/")) {
@@ -6296,6 +6400,7 @@ async function rest(req, url, w) {
     return f2.void ? new Response(null, { status: 204, headers: CORS }) : raw(r[0].r ?? "null");
   }
   if (!T.has(name)) throw new Bad(404, `Could not find the table 'public.${name}'`, "PGRST205");
+  if (IS.market && (m === "GET" || m === "HEAD")) return deep(req, name, q, w);
   const tab = `public.${id(name)}`, A = [], arg = (v) => {
     A.push(String(v));
     return `$${A.length}::text`;
@@ -6303,7 +6408,7 @@ async function rest(req, url, w) {
   const back = /return=representation/.test(req.headers.get("prefer") || "");
   const out = async (text3, st) => {
     const r = await as(w, (t) => t.unsafe(text3, A));
-    return back || m === "GET" ? raw(r[0].r, st) : new Response(null, { status: st === 200 ? 204 : st, headers: CORS });
+    return back || m === "GET" ? one2(req, r[0].r, st) : new Response(null, { status: st === 200 ? 204 : st, headers: CORS });
   };
   const wrap2 = (s) => back ? `with x as (${s} returning ${cols}) select coalesce(json_agg(x), '[]')::text r from x` : s;
   if (m === "GET" || m === "HEAD") {
@@ -6360,7 +6465,7 @@ var peek = (k, max2) => {
   const v = HITS.get(k);
   return !!v && v.end > Date.now() && v.n >= max2;
 };
-var user = (u) => ({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, email_confirmed_at: u.email_confirmed_at, created_at: u.created_at, updated_at: u.updated_at });
+var user = (u) => ({ id: u.id, aud: "authenticated", role: "authenticated", ...IS.market ? { phone: u.email.split("@")[0], app_metadata: {}, user_metadata: {} } : { email: u.email }, email_confirmed_at: u.email_confirmed_at, created_at: u.created_at, updated_at: u.updated_at });
 async function session(t, u, family) {
   const rt = crypto3.randomBytes(24).toString("base64url");
   await t`insert into auth.tokens(hash, user_id, family) values (${sha(rt)}, ${u.id}, ${family || crypto3.randomUUID()})`;
@@ -6370,6 +6475,26 @@ async function session(t, u, family) {
 async function auth(req, url, w, ip) {
   const a = url.pathname.slice(9), m = req.method, p2 = m === "GET" ? {} : JSON.parse(await req.text() || "{}"), mail = String(p2.email || "").trim().toLowerCase(), pass = p2.password;
   if (a === "health") return reply({ ok: true });
+  if (IS.market) {
+    const ph = "+" + String(p2.phone || "").replace(/\D/g, "");
+    if (a === "otp" && m === "POST") {
+      if (!/^\+7\d{10}$/.test(ph)) throw new Bad(400, "Invalid phone", "validation_failed");
+      if (busy("otp:" + ip, 20, 36e5) || busy("ot:" + ph, 10, 36e5)) throw new Bad(429, "Too many attempts", "over_request_rate_limit");
+      const [x] = await sql`select home.sign_ask(${ph}, ${String(p2.data?.full_name || "")}) ok`;
+      if (!x.ok) throw new Bad(503, "Shop has no owner yet", "not_ready");
+      return reply({});
+    }
+    if (a === "verify" && m === "POST") {
+      if (busy("vf:" + ip, 30, 6e5)) throw new Bad(429, "Too many attempts", "over_request_rate_limit");
+      const [x] = await sql`select home.sign_in(${ph}, ${String(p2.token || "").replace(/\D/g, "").slice(0, 6)}) u`;
+      if (!x.u) throw new Bad(403, "Token has expired or is invalid", "otp_expired");
+      return sql.begin(async (t) => {
+        const [u] = await t`select * from auth.users where id = ${x.u}`;
+        return session(t, u);
+      });
+    }
+    if (a === "signup" || a === "token" && url.searchParams.get("grant_type") === "password" || a === "user" && m !== "GET") throw new Bad(404, "Not found");
+  }
   if (a === "token" && m === "POST" && url.searchParams.get("grant_type") === "password") {
     const wrong = () => new Bad(400, "Invalid login credentials", "invalid_credentials");
     if (peek("f:" + mail, 10) || busy("ip:" + ip, 60, 6e5)) throw new Bad(429, "Too many attempts. Wait 10 minutes.", "over_request_rate_limit");
@@ -6677,7 +6802,7 @@ async function route(req, ip) {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     w = p2.startsWith("/auth/v1/token") || p2 === "/auth/v1/signup" || p2.startsWith("/storage/v1/object/public/") ? ANON : who(req.headers);
     if (p2.startsWith("/rest/v1/")) return await rest(req, url, w);
-    if (IS.jasmin && p2.startsWith("/auth/v1/")) return await auth(req, url, w, ip);
+    if ((IS.jasmin || IS.market) && p2.startsWith("/auth/v1/")) return await auth(req, url, w, ip);
     if (p2.startsWith("/storage/v1/")) return await storage(req, url, w, ip);
     throw new Bad(404, "Not found");
   } catch (e) {
