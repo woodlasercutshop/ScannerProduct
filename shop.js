@@ -80,44 +80,41 @@ const Shop = (() => {
   }
 
   /* ===== Nurgul Cleaning Almaty: товары для уборки и услуги =====
-     Сайт работает на домашнем сервере. Сканер открывает его страницу scanner.html в скрытой рамке и передаёт ей запросы.
-     Ключ входа хранит эта страница, сканер его не получает. one — у магазина нет разделов. */
+     Сайт работает на домашнем сервере. Сканер открывает его страницу bridge.html в скрытой рамке и передаёт ей запросы.
+     one — у магазина нет разделов, он хранит одно фото. */
   function bridge(c) {
-    const K = 's_' + c.id, O = new URL(c.url).origin, W = new Map(); let me = ld(K, null), rdy = null, INFO = {img: '', base: ''}, N = 0;
-    const clear = () => { me = null; rm(K); };
+    const K = 's_' + c.id, O = new URL(c.url).origin, DIR = new URL('./', c.url).href, W = new Map(); let s = ld(K, null), rdy = null, N = 0; if (s && !s.token) s = null;
+    const clear = () => { s = null; rm(K); };
     const BAD = {auth: 'login', bad: 'wrong', phone: 'wrong', role: 'role', blocked: 'role', closed: 'role', invite: 'first', locked: 'locked', expired: 'expired', net: 'net'};
-    function frame() {
-      return rdy = rdy || new Promise((ok, no) => {
-        const f = document.createElement('iframe'); f.hidden = true; f.title = c.name; f.allow = 'local-network-access; local-network; loopback-network'; f.referrerPolicy = 'no-referrer';
-        const stop = () => { removeEventListener('message', on); f.remove(); rdy = null; W.forEach(w => w({error: 'net'})); W.clear(); }, i = setTimeout(() => { stop(); no(new Error('net')); }, 20000);
-        const on = e => { const m = e.data; if (e.source !== f.contentWindow || e.origin !== O || !m || m.nk !== 1) return; if (m.id === 0) { clearTimeout(i); return ok({f, stop}); } const w = W.get(m.id); if (w) { W.delete(m.id); w(m.r); } };
-        addEventListener('message', on); f.src = c.url; document.body.appendChild(f);
-      }).then(async F => { const h = await send(F, 'hello'); INFO = h; if (h.me) sv(K, me = h.me); else if (me) clear(); return F; });
+    const frame = () => rdy = rdy || new Promise((ok, no) => {
+      const f = document.createElement('iframe'); f.hidden = true; f.title = c.name; f.allow = 'local-network-access; local-network; loopback-network';
+      const stop = () => { removeEventListener('message', on); f.remove(); rdy = null; W.forEach(w => w({error: 'net'})); W.clear(); }, i = setTimeout(() => { stop(); no(new Error('net')); }, 20000);
+      const on = e => { const m = e.data; if (e.source !== f.contentWindow || e.origin !== O || !m || m.nurgul !== 1) return; if (m.ready) { clearTimeout(i); return ok({f, stop}); } const w = W.get(m.id); if (w) { W.delete(m.id); w(m.r); } };
+      addEventListener('message', on); f.src = c.url; document.body.appendChild(f);
+    });
+    async function ask(a, p = {}) {
+      if (a.startsWith('a_') && !s) throw new Error('login'); const T = s && s.token || null, F = await frame();
+      return new Promise((ok, no) => { const id = ++N, i = setTimeout(() => { W.delete(id); F.stop(); no(new Error('net')); }, a == 'a_image' ? 95000 : 30000); W.set(id, r => { clearTimeout(i); if (!r || r.error) { const x = r && r.error || 'net'; if (x == 'auth') clear(); const e = new Error(BAD[x] || x); e.code = x; no(e); } else ok(r); }); F.f.contentWindow.postMessage({nurgul: 1, id, a, p, t: T}, O); });
     }
-    const send = (F, a, p) => new Promise((ok, no) => { const id = ++N, i = setTimeout(() => { W.delete(id); F.stop(); no(new Error('net')); }, a == 'a_image' ? 95000 : 30000); W.set(id, r => { clearTimeout(i); if (!r || r.error) { const x = r && r.error || 'net'; if (x == 'auth') clear(); const e = new Error(BAD[x] || x); e.code = x; no(e); } else ok(r); }); F.f.contentWindow.postMessage({nk: 1, id, a, p}, O); });
-    const ask = async (a, p) => { const F = await frame(); if (a[0] == 'a' && a[1] == '_' && !me) throw new Error('login'); return send(F, a, p); };
-    const cat = () => ask('catalog'), abs = v => !v ? '' : v.startsWith('img:') ? INFO.img + v.slice(4) : INFO.base + v, rel = u => INFO.img && u.startsWith(INFO.img) ? 'img:' + u.slice(INFO.img.length) : INFO.base && u.startsWith(INFO.base) ? u.slice(INFO.base.length) : '';
-    const lines = x => rows(x).filter(l => !BARX.test(l)), code = o => o.code || ((o.text && o.text.ru || '').match(/(?:Штрихкод|Код магазина)\s*:\s*(\d{8,14})/) || [])[1] || '';
-    // Описание и характеристики стоят в одном поле. Лишние строки убираются снизу, строка с кодом остаётся.
-    const text = (d, sp, end, max) => { const L = [...rows(d), ...lines(sp).filter(l => !rows(d).includes(l))].filter(l => !BARX.test(l)), e = end ? '\n' + end : ''; while (L.length > 1 && (L.join('\n') + e).length > max) L.pop(); let s = L.join('\n'); if ((s + e).length > max) s = s.slice(0, max - e.length).replace(/\s+\S*$/, ''); return (s + e).trim(); };
-    const pics = o => [o.photo, ...(Array.isArray(o.photos) ? o.photos : [])].filter(Boolean).map(abs);
+    const cat = () => ask('catalog'), abs = v => !v ? '' : v.startsWith('img:') ? c.img + v.slice(4) : DIR + v, rel = u => u.startsWith(c.img) ? 'img:' + u.slice(c.img.length) : u.startsWith(DIR) ? u.slice(DIR.length) : '';
+    // Описание и характеристики стоят в одном поле, до 500 знаков. Лишние строки убираются снизу, автор фото остаётся.
+    const text = (d, sp, end) => { const e = end ? '\n' + end : '', L = [...rows(d), ...rows(sp).filter(l => !rows(d).includes(l))].filter(l => !BARX.test(l)); while (L.length > 1 && (L.join('\n') + e).length > 500) L.pop(); let x = L.join('\n'); if ((x + e).length > 500) x = x.slice(0, 500 - e.length).replace(/\s+\S*$/, ''); return (x + e).trim(); };
+    const CR = /^Фото: .*(CC|Public domain)/;
     return {
-      ...c, one: true, lazy: true, get in() { return !!me; }, get me() { return me; }, ask, cat, abs, rel, pics,
-      out() { if (me) ask('logout').catch(() => {}); clear(); }, many: async () => (await cat()).scan === 1,
-      cats: async () => [{id: '1', n: 'Магазин средств|Құралдар дүкені'}],
+      ...c, one: true, get in() { return !!s; }, get me() { return s && s.me; }, ask, cat, abs, rel, many: async () => false, cats: async () => [{id: '1', n: 'Магазин средств|Құралдар дүкені'}],
+      out() { if (s) ask('logout').catch(() => {}); clear(); },
       // Вход в два шага: пароль, затем код из Google Authenticator. Первый вход и новый пароль открываются только в самом приложении.
       async login(phone, pass) { const a = await ask('login_start', {phone}); if (a.step == 'invite') throw new Error('first'); if (a.step != 'password' || a.forgot) throw new Error('role'); const b = await ask('login_next', {phone, step: 'password', value: pass}); if (b.step != 'totp') throw new Error('role'); if (b.setup) throw new Error('first'); return 'code'; },
-      async code(phone, v) { const r = await ask('login_next', {phone, step: 'totp', value: v}); if (!r.me) throw new Error('role'); sv(K, me = r.me); },
-      find: async x => ((await cat()).products || []).find(o => code(o) == x) || null,
+      async code(phone, v) { const r = await ask('login_next', {phone, step: 'totp', value: v}); if (!r.token || !['admin', 'developer'].includes(r.user && r.user.role)) throw new Error('role'); s = {token: r.token, me: {name: r.user.name || phone, role: r.user.role}}; sv(K, s); },
+      find: async x => ((await cat()).products || []).find(o => o.code && o.code == x) || null,
       async like(q) { const n = fNorm(q); return ((await cat()).products || []).filter(o => fNorm(o.title.ru).includes(n) || fNorm(o.title.kk).includes(n)).slice(0, 3); },
       byId: async id => ((await cat()).products || []).find(o => o.id == id) || null,
-      form: o => { const b = code(o), CR = /^Фото: .*(CC|Public domain)/, T = l => rows(o.text && o.text[l]).filter(x => !BARX.test(x) && !CR.test(x)).join('\n'), by = (rows(o.text && o.text.ru).find(x => CR.test(x)) || '').slice(6); return {['c_' + c.id]: '1', n: o.title.ru || '', k: o.title.kk || '', d: T('ru'), dk: T('kk'), sp: b ? skBar('', b) : '', sk: b ? skBar('', b, 1) : '', p: String(o.price), q: String(o.stock), photos: pics(o), by}; },
+      // nb — продавать клиенту, nu — использовать в уборке, np — цена использования за одну уборку.
+      form: o => { const T = l => rows(o.text && o.text[l]).filter(x => !CR.test(x)).join('\n'); return {['c_' + c.id]: '1', n: o.title.ru || '', k: o.title.kk || '', d: T('ru'), dk: T('kk'), sp: o.code ? skBar('', o.code) : '', sk: o.code ? skBar('', o.code, 1) : '', p: String(o.price), q: String(o.stock), nb: o.buy !== false, nu: !!o.use, np: o.usePrice ? String(o.usePrice) : '', photos: o.photo ? [abs(o.photo)] : [], by: (rows(o.text && o.text.ru).find(x => CR.test(x)) || '').slice(6)}; },
       async image(b) { const d = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(b); }); return (await ask('a_image', {data: d})).src; },
       async upload(b) { return abs(await this.image(b)); },
       async save(own, f, photos) {
-        const j = await cat(), scan = j.scan === 1, max = scan ? 2000 : 500, bl = barL(f.code), P = photos ? photos.map(rel).filter(Boolean) : null, by = f.by ? 'Фото: ' + f.by : '';
-        const p = {title: {ru: f.n || f.k, kk: f.k || f.n}, text: {ru: text(f.d, f.sp, [by, scan ? '' : bl[0] + ': ' + f.code].filter(Boolean).join('\n'), max), kk: text(f.dk, f.sk, scan ? '' : bl[1] + ': ' + f.code, max)}, price: f.p, stock: f.q, on: own ? own.on !== false : true, photo: P ? P[0] || '' : own ? own.photo || '' : ''};
-        if (own) p.id = own.id; if (scan) { p.code = f.code; if (P) p.photos = P.slice(1, 12); }
+        const P = photos ? photos.map(rel).filter(Boolean) : null, p = {title: {ru: f.n || f.k, kk: f.k || f.n}, text: {ru: text(f.d, f.sp, f.by && 'Фото: ' + f.by), kk: text(f.dk, f.sk)}, price: f.p, stock: f.q, on: own ? own.on !== false : true, photo: P ? P[0] || '' : own ? own.photo || '' : '', code: f.code, buy: f.nb !== false, use: !!f.nu, usePrice: +f.np || 0}; if (own) p.id = own.id;
         await ask('a_product_save', p); const o = await this.find(f.code); if (!o) throw new Error('net'); return o;
       }
     };
