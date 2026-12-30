@@ -202,6 +202,8 @@ async function storage(req, url, w, ip) {
 async function near(input, init) {
   const u = String(input?.url ?? input);
   if (u.startsWith(IN + '/telegram/')) return telegram(u.slice(IN.length + 9), init);
+  // Данные магазинов этого ноутбука. Их каждую минуту читает программа установки. Данные старше 5 минут бот не принимает.
+  if (IS.bot && u.startsWith(IN + '/local/')) { const f = path.join(FILES, '..', `watch-${u.slice(IN.length + 7).replace(/[^a-z]/g, '')}.json`); try { const st = await fs.promises.stat(f); return Date.now() - st.mtimeMs > 300000 ? raw('{"error":"данные не обновляются"}') : raw(await fs.promises.readFile(f, 'utf8')); } catch { return raw('{"error":"нет данных"}'); } }
   if (u.startsWith(BASE + '/') || u.startsWith(IN + '/')) { const h = new Headers(init?.headers); if (h.get('apikey') === SERVICE || u.startsWith(IN)) return route(new Request(u.startsWith(IN) ? u : IN + u.slice(BASE.length), init), 'home'); }
   return fetch(input, init);
 }
