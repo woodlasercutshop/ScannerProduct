@@ -2,7 +2,7 @@
 // kinds.json: веса слов. Они посчитаны по 1 млн названий открытого справочника UHTT.
 const Kinds = (() => {
   let M = null, P = null;
-  const load = () => P || (P = fetch('kinds.json?v=10').then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => { const b = atob(j.b), W = new Map(); j.w.split(' ').forEach((w, i) => W.set(w, i)); M = {c: j.c, W, b}; }).catch(e => { P = null; console.warn('kinds', e); }));
+  const load = () => P || (P = fetch('kinds.json?v=12').then(r => { if (!r.ok) throw 0; return r.json(); }).then(j => { const b = atob(j.b), W = new Map(); j.w.split(' ').forEach((w, i) => W.set(w, i)); M = {c: j.c, W, b}; }).catch(e => { P = null; console.warn('kinds', e); }));
   // Правила важнее весов. Газовый баллон для плитки идёт в «Ремонт и инструменты»: так решил владелец магазина.
   const RULE = [[/баллон\S*(\s\S+){0,3}\s*газ|газ\S*(\s\S+){0,3}\s*баллон|газ\S*(\s\S+){0,3}\s*портатив|газ\S* универсальн/, 'tools'], [/газ\S* для зажигал/, 'home'], [/зажигалк|спички|(^|\s)розжиг/, 'home'], [/(^|\s)фен(\s|$)|щипцы для волос|плойка/, 'tech'], [/чайник.*(scarlett|bosch|tefal|philips|braun|polaris|redmond|vitek|maxwell|электр|\d\s*к?вт)|электр\S* шәйнек/, 'tech'], [/(^|\s)замок\s+(навес|врез|дверн|велосип)/, 'tools'], [/(^|\s)(мангал|грунт)(\s|$)/, 'garden'], [/стеклоочист/, 'auto'], [/(^|\s)корм\s+(сух|влаж|для)/, 'pets']];
   const toks = s => [...new Set((String(s).toLowerCase().replace(/ё/g, 'е').match(/[a-zа-яәғқңөұүһі]{2,}/g) || []).map(w => w.slice(0, 6)))];
