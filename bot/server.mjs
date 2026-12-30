@@ -6012,11 +6012,18 @@ function start2(Deno, fetch2) {
     if (list2.length) await svc("queue", { list: list2 });
     await flush2();
   }
+  const topic = (list2, chat, t2) => t2 ? list2.map((o) => o.chat === chat ? { ...o, body: { ...o.body, message_thread_id: t2 } } : o) : list2;
+  const lost = (r) => !r.ok && r.error_code === 400 && /thread|topic/i.test(r.description ?? "");
+  const CONTENT = ["text", "caption", "contact", "photo", "video", "video_note", "voice", "audio", "animation", "document", "sticker", "location", "venue", "poll", "dice"];
   async function flush2() {
     if (!env("TELEGRAM_BOT_TOKEN")) return 0;
     let n = 0;
     for (const m of await svc("claim")) {
-      const r = await tg("sendMessage", { chat_id: m.chat, ...m.body });
+      let r = await tg("sendMessage", { chat_id: m.chat, ...m.body });
+      if (m.body.message_thread_id && lost(r)) {
+        const { message_thread_id: _, ...body } = m.body;
+        r = await tg("sendMessage", { chat_id: m.chat, ...body });
+      }
       if (r.ok) n++;
       const dead = r.error_code === 403 || r.error_code === 400;
       if (r.error_code === 403 && m.chat > 0) await svc("person", { tg: m.chat, blocked: true });
@@ -6290,57 +6297,59 @@ ${await status()}
     return { ...a, ...r };
   }
   async function onMessage(m) {
-    if (m.chat.type !== "private" || m.from?.is_bot) return;
+    if (m.chat.type !== "private" || m.from?.is_bot || !CONTENT.some((k) => m[k] !== void 0)) return;
+    const T2 = m.message_thread_id, say2 = (l) => send(topic(l, m.chat.id, T2));
+    if (m.reply_to_message?.forum_topic_created) delete m.reply_to_message;
     const chat = m.chat.id, text3 = String(m.text ?? m.caption ?? "").trim(), code = m.from.language_code ?? "", kk = isKk(text3, code);
     if (!await svc("hit", { bucket: `tg:${chat}`, max: 60 })) return;
     const start3 = /^\/start(?:@\w+)?(?:\s+(\S+))?/.exec(text3), me = await svc("person", { tg: chat, blocked: false, ...start3 && sites[start3[1]]?.active ? { site: start3[1] } : {} });
     const staff = me.staff, dev = staff.some((s) => s.role === "developer");
-    if (/^\/staff/.test(text3) || start3?.[1] === "staff") return send([{ chat, body: { text: "Нажмите кнопку «Отправить мой номер».", reply_markup: { keyboard: [[{ text: "Отправить мой номер", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } } }]);
+    if (/^\/staff/.test(text3) || start3?.[1] === "staff") return say2([{ chat, body: { text: "Нажмите кнопку «Отправить мой номер». Кнопка стоит внизу экрана, под полем «Сообщение».\nКнопки нет: нажмите значок клавиатуры справа в этом поле.", reply_markup: { keyboard: [[{ text: "📱 Отправить мой номер", request_contact: true }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Нажмите кнопку ниже" } } }]);
     if (m.contact) {
-      if (m.contact.user_id !== m.from.id) return send([msg(chat, "Это чужой номер. Отправьте свой номер кнопкой.")]);
+      if (m.contact.user_id !== m.from.id) return say2([msg(chat, "Это чужой номер. Отправьте свой номер кнопкой.")]);
       const p2 = await svc("person", { tg: chat, phone: m.contact.phone_number }), isDev = p2.staff.some((s) => s.role === "developer");
       if (isDev) await svc("channels", { enable: chat });
       const t2 = p2.staff.length ? `Номер найден. Вы получаете сообщения: ${p2.staff.map((s) => `${s.name} (${s.role === "developer" ? "разработчик" : "продавец"})`).join(", ")}.` : "Этого номера нет в списке. Проверьте номер в кабинете сайта. Потом отправьте номер снова.";
       const wait = p2.staff.length ? (await svc("list", { tg: chat })).length : 0;
-      return send([{ chat, body: { text: wait ? `${t2}
+      return say2([{ chat, body: { text: wait ? `${t2}
 Открытых проблем: ${wait}. Команда /problems покажет их.` : t2, reply_markup: { remove_keyboard: true } } }, ...isDev ? [await menu(chat)] : []]);
     }
     if (staff.length) {
       if (m.reply_to_message && text3 && !text3.startsWith("/")) {
         const p2 = await svc("by_message", { chat, message: m.reply_to_message.message_id });
-        if (!p2 || !staff.some((s) => s.site === p2.site)) return send([msg(chat, "Бот не нашёл эту проблему.")]);
-        if (!p2.buyer) return send([msg(chat, p2.contact ? `Покупатель писал с сайта. Свяжитесь с покупателем: ${esc(p2.contact)}` : "Покупатель писал не из Telegram. Ответьте в кабинете сайта.")]);
-        if (mode === "test" && p2.buyer !== chat) return send([msg(chat, "Тестовый режим. Ответ покупателю не отправлен.")]);
-        return send([msg(p2.buyer, `<b>${esc(sites[p2.site]?.name)}</b>
+        if (!p2 || !staff.some((s) => s.site === p2.site)) return say2([msg(chat, "Бот не нашёл эту проблему.")]);
+        if (!p2.buyer) return say2([msg(chat, p2.contact ? `Покупатель писал с сайта. Свяжитесь с покупателем: ${esc(p2.contact)}` : "Покупатель писал не из Telegram. Ответьте в кабинете сайта.")]);
+        if (mode === "test" && p2.buyer !== chat) return say2([msg(chat, "Тестовый режим. Ответ покупателю не отправлен.")]);
+        return say2([msg(p2.buyer, `<b>${esc(sites[p2.site]?.name)}</b>
 ${esc(cut(text3, 2e3))}`), msg(chat, "Ответ отправлен покупателю.")]);
       }
       if (/^\/problems/.test(text3)) {
         const l = await svc("list", { tg: chat });
-        return send(l.length ? l.reverse().map((p2) => msg(chat, view2(p2, dev), buttons(p2, dev), p2.id)) : [msg(chat, "Открытых проблем нет.")]);
+        return say2(l.length ? l.reverse().map((p2) => msg(chat, view2(p2, dev), buttons(p2, dev), p2.id)) : [msg(chat, "Открытых проблем нет.")]);
       }
-      if (start3 || text3.startsWith("/")) return send([dev ? await menu(chat) : msg(chat, `${await sellerStatus(staff)}
+      if (start3 || text3.startsWith("/")) return say2([dev ? await menu(chat) : msg(chat, `${await sellerStatus(staff)}
 
 /problems — открытые проблемы`)]);
       if (dev && mode === "test" && text3) return fromBuyer();
-      return send([msg(chat, "Ответьте на сообщение о проблеме. Команда /problems показывает открытые проблемы.")]);
+      return say2([msg(chat, "Ответьте на сообщение о проблеме. Команда /problems показывает открытые проблемы.")]);
     }
-    if (start3 || text3.startsWith("/")) return send([msg(chat, HELLO(kk)), ...me.site || Object.values(sites).filter((s) => s.active).length < 2 ? [] : [await pickSite(chat, kk)]]);
+    if (start3 || text3.startsWith("/")) return say2([msg(chat, HELLO(kk)), ...me.site || Object.values(sites).filter((s) => s.active).length < 2 ? [] : [await pickSite(chat, kk)]]);
     return fromBuyer();
     async function fromBuyer() {
-      if (!text3) return send([msg(chat, kk ? "Мәселені мәтінмен жазыңыз." : "Опишите проблему текстом.")]);
-      if (!await svc("hit", { bucket: `buyer:${chat}`, max: 10 })) return send([msg(chat, kk ? "Хабарлама тым көп. Кейін жазыңыз." : "Слишком много сообщений. Напишите позже.")]);
+      if (!text3) return say2([msg(chat, kk ? "Мәселені мәтінмен жазыңыз." : "Опишите проблему текстом.")]);
+      if (!await svc("hit", { bucket: `buyer:${chat}`, max: 10 })) return say2([msg(chat, kk ? "Хабарлама тым көп. Кейін жазыңыз." : "Слишком много сообщений. Напишите позже.")]);
       const on = Object.values(sites).filter((s) => s.active), site = sites[me.site]?.active ? me.site : on.length === 1 ? on[0].id : "";
       if (!site) {
         await svc("person", { tg: chat, waiting: cut(text3, 1e3) });
-        return send([await pickSite(chat, kk)]);
+        return say2([await pickSite(chat, kk)]);
       }
-      return answer(chat, site, text3, code);
+      return answer(chat, site, text3, code, T2);
     }
   }
-  async function answer(chat, site, text3, code) {
+  async function answer(chat, site, text3, code, T2) {
     const r = await complaint({ site, text: text3, buyer: chat, code }), kk = r.kk;
     const b = r.problem && r.ready ? [[{ text: kk ? "Көмектесті" : "Помогло", callback_data: `h:${r.problem.id}` }, { text: kk ? "Көмектеспеді" : "Не помогло", callback_data: `n:${r.problem.id}` }]] : void 0;
-    return send([msg(chat, esc(r.text), b), ...r.out]);
+    return send([...topic([msg(chat, esc(r.text), b)], chat, T2), ...r.out]);
   }
   const sellerStatus = async (staff) => {
     const l = await svc("report");
@@ -6348,6 +6357,7 @@ ${esc(cut(text3, 2e3))}`), msg(chat, "Ответ отправлен покупа
   };
   async function onButton(q) {
     const chat = q.from.id, [k, id2] = String(q.data ?? "").split(/:(.*)/s), me = await svc("person", { tg: chat }), dev = me.staff.some((s) => s.role === "developer");
+    const T2 = q.message?.message_thread_id, say2 = (l) => send(topic(l, chat, T2));
     const ok = (text3 = "") => tg("answerCallbackQuery", { callback_query_id: q.id, text: text3 });
     const note = (t2) => q.message?.chat?.type === "private" ? tg("editMessageReplyMarkup", { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: t2 ? [[{ text: t2, callback_data: "x:" }]] : [] } }) : null;
     if (k === "w") {
@@ -6355,7 +6365,7 @@ ${esc(cut(text3, 2e3))}`), msg(chat, "Ответ отправлен покупа
       await svc("person", { tg: chat, site: id2, waiting: "" });
       await ok(sites[id2].name);
       await note(`✓ ${sites[id2].name}`);
-      return me.waiting ? answer(chat, id2, me.waiting, q.from.language_code ?? "") : send([msg(chat, isKk("", q.from.language_code) ? "Мәселені жазыңыз." : "Опишите проблему.")]);
+      return me.waiting ? answer(chat, id2, me.waiting, q.from.language_code ?? "", T2) : say2([msg(chat, isKk("", q.from.language_code) ? "Мәселені жазыңыз." : "Опишите проблему.")]);
     }
     if (/^[hnsd]$/.test(k)) {
       const p2 = await svc("problem", { id: Number(id2) || 0 });
@@ -6369,25 +6379,25 @@ ${esc(cut(text3, 2e3))}`), msg(chat, "Ответ отправлен покупа
           return ok(kk ? "Рақмет!" : "Спасибо!");
         }
         await ok();
-        return send([msg(chat, kk ? "Мен адамды шақырдым. Сізге жауап береді." : "Я позвал человека. Вы получите ответ."), ...await call2(p2, "Готовый ответ не помог покупателю.")]);
+        return say2([msg(chat, kk ? "Мен адамды шақырдым. Сізге жауап береді." : "Я позвал человека. Вы получите ответ."), ...await call2(p2, "Готовый ответ не помог покупателю.")]);
       }
       if (!me.staff.some((s) => s.site === p2.site)) return ok("Нет доступа");
       if (k === "s") {
         const r = await svc("solve", { id: p2.id, by: `tg${chat}` });
         await ok(r ? "Проблема закрыта" : "Проблема уже закрыта");
         await note("✅ Решено");
-        return r ? send(await solved(r, "human")) : null;
+        return r ? say2(await solved(r, "human")) : null;
       }
       await ok("Разработчик получил вызов");
       await note("🛠 Разработчик вызван");
-      return send(await call2(p2, "Продавец зовёт вас."));
+      return say2(await call2(p2, "Продавец зовёт вас."));
     }
     if (!dev) return ok();
     if (k === "m" && (id2 === "live" || id2 === "test")) {
       await svc("settings", { set: { mode: id2 } });
       mode = id2;
       await ok(id2 === "live" ? "Рабочий режим" : "Тестовый режим");
-      return send([await menu(chat)]);
+      return say2([await menu(chat)]);
     }
     if (k === "a") {
       const p2 = await svc("problem", { id: Number(id2) || 0 });
@@ -6395,16 +6405,16 @@ ${esc(cut(text3, 2e3))}`), msg(chat, "Ответ отправлен покупа
       if (!p2 || p2.status !== "open") return note("Проблема уже закрыта");
       const l = await onAir(p2);
       await note(l.length ? "✓ Отправлено в канал" : "Канал выключен");
-      return send(l);
+      return say2(l);
     }
     if (k === "t") {
       await ok("Бот создаёт пробные проблемы");
-      return send(await trial());
+      return say2(await trial());
     }
     if (k === "c") {
       await svc("channels", { toggle: Number(id2) });
       await ok();
-      return send([await menu(chat)]);
+      return say2([await menu(chat)]);
     }
     if (k === "f") {
       const text3 = `❓ <b>Частые проблемы</b>
@@ -6412,14 +6422,14 @@ ${esc(cut(text3, 2e3))}`), msg(chat, "Ответ отправлен покупа
 ${TOPICS.filter((t2) => t2.ru).map((t2) => `<b>${t2.name}.</b> ${t2.ru}`).join("\n\n")}`;
       if (id2 === "ask") {
         await ok();
-        return send([msg(chat, `Этот текст увидят все в канале:
+        return say2([msg(chat, `Этот текст увидят все в канале:
 
 ${text3}`, [[{ text: "Отправить в канал", callback_data: "f:go" }]])]);
       }
       if (id2 === "go") {
         await ok("Текст отправлен");
         await note("✓ Отправлено");
-        return send((await svc("channels")).filter((c2) => c2.on_air).map((c2) => msg(c2.chat, text3)));
+        return say2((await svc("channels")).filter((c2) => c2.on_air).map((c2) => msg(c2.chat, text3)));
       }
     }
     return ok();
@@ -7155,6 +7165,7 @@ async function serve(q, s) {
     return s.end('{"message":"Too many requests"}');
   }
   for (const [k, v] of Object.entries(q.headers)) if (!/^(host|connection|transfer-encoding|content-length|expect|upgrade|keep-alive|x-forwarded-for)$/.test(k)) h.set(k, Array.isArray(v) ? v.join(", ") : v);
+  if (!h.get("origin") && h.get("sec-fetch-site") === "same-origin") h.set("origin", "https://woodlasercutshop.github.io");
   h.set("x-forwarded-for", ip);
   if (h.get("apikey") === SERVICE) h.delete("apikey");
   const parts3 = [];
