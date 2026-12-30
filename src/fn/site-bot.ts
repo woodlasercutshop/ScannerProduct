@@ -276,7 +276,9 @@ async function hook(set: Any) {
 }
 
 // ---------- Разговор в Telegram ----------
-const HELLO = (kk: boolean) => kk ? "Сәлеметсіз бе! Мәселені жазыңыз. Мен оны бірден жеткіземін." : "Здравствуйте! Опишите проблему. Я сразу передам её.";
+// Бот одного магазина сразу называет свой магазин и не спрашивает, какой это сайт.
+const only = () => { const l = Object.values(sites).filter((s) => s.active); return l.length === 1 ? l[0] : null; };
+const HELLO = (kk: boolean) => { const n = only()?.name; return kk ? `Сәлеметсіз бе! ${n ? `Мен «${esc(n)}» дүкенінің көмекшісімін. ` : ""}Мәселені жазыңыз. Мен оны бірден жеткіземін.` : `Здравствуйте! ${n ? `Я помощник магазина «${esc(n)}». ` : ""}Опишите проблему. Я сразу передам её.`; };
 async function pickSite(chat: number, kk: boolean) {
   const l = Object.values(sites).filter((s) => s.active);
   return msg(chat, kk ? "Қай сайт?" : "Какой это сайт?", l.map((s) => [{ text: s.name, callback_data: `w:${s.id}` }]));
@@ -333,7 +335,7 @@ async function onMessage(m: Any) {
     if (dev && mode === "test" && text) return fromBuyer(); // Разработчик проверяет разговор как покупатель.
     return send([msg(chat, "Ответьте на сообщение о проблеме. Команда /problems показывает открытые проблемы.")]);
   }
-  if (start || text.startsWith("/")) return send([msg(chat, HELLO(kk)), ...(me.site ? [] : [await pickSite(chat, kk)])]);
+  if (start || text.startsWith("/")) return send([msg(chat, HELLO(kk)), ...(me.site || Object.values(sites).filter((s) => s.active).length < 2 ? [] : [await pickSite(chat, kk)])]);
   return fromBuyer();
 
   async function fromBuyer() {

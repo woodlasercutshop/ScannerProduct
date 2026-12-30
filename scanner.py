@@ -12,6 +12,8 @@
   sudo scanner backup            сделать копию сейчас
   sudo scanner backups           список копий
   sudo scanner restore           вернуть данные из последней копии
+  sudo scanner code              код входа владельца (только «Свой магазин»)
+  sudo scanner secret            сохранить токен Telegram (только боты)
   sudo scanner remove            убрать приложение, данные и копии остаются
 
 Пароль базы Supabase вводится только на этом ноутбуке. Программа не хранит его. Из Supabase программа только читает.
@@ -20,8 +22,9 @@
 import builtins, datetime, getpass, hashlib, io, json, os, pwd, re, secrets, shutil, signal, socket, subprocess, sys, tarfile, time, urllib.error, urllib.parse, urllib.request
 
 GH = 'https://codeload.github.com/woodlasercutshop/%s/tar.gz/refs/heads/%s'
+TELEGRAM = 'https://api.telegram.org'
 # Проекты Supabase, из которых идут данные: номер проекта, область, название.
-FROM = {'shop': ('diolhyjjjkvzlnxosvpb', 'eu-central-1', 'Jasmine (раньше Server Shop)'), 'zharnama': ('jihfextktdulgfgunzbz', 'eu-central-1', 'ShielyZharnama')}
+FROM = {'shop': ('diolhyjjjkvzlnxosvpb', 'eu-central-1', 'Jasmine (раньше Server Shop)'), 'zharnama': ('jihfextktdulgfgunzbz', 'eu-central-1', 'ShielyZharnama'), 'diamond': ('gkwjmovuvuxzwowmspke', 'eu-central-1', 'Diamond')}
 HOST = 'https://%s.supabase.co'
 TLS = 'verify-ca'                       # программа соединяется с базой только при верном сертификате Supabase
 CA = '''-----BEGIN CERTIFICATE-----
@@ -57,7 +60,9 @@ APPS = {
         'config': "window.OD_CONFIG = { SUPABASE_URL: '@URL@', SUPABASE_ANON_KEY: 'home' };", 'src': 'shop', 'schemas': ('public',), 'public': None, 'sig': '26206875710381159ab4e0027f40af93',
         'tables': ['auth.users', 'auth.tokens'] + ['public.' + t for t in ('profiles', 'reg_requests', 'products', 'promos', 'reviews', 'client_ads', 'orders', 'debtors', 'settings', 'sales_archive', 'client_book', 'push_config', 'push_subs')],
         'push': 'public.push_subs', 'buckets': ('photos',), 'count': (('Товаров', 'public.products'), ('Заказов', 'public.orders')), 'probe': ('/rest/v1/products?select=id&limit=1', None, b'[')},
-    'bot': {'title': 'Бот контроля сайтов', 'cmd': 'sitebot', 'home': ('ScannerProduct', 'home-server'), 'path': None, 'repo': None, 'src': None, 'count': (('Проблем за всё время', 'bot.problems'),), 'probe': None},
+    # Боты: каждому магазину свой бот. Программа ScannerProduct/bot одна, но база, служба, токен и пользователь у каждого бота свои.
+    **{'bot' + k: {'title': t, 'cmd': c, 'bot': w, 'store': n, 'files': 'bot', 'home': ('ScannerProduct', 'home-server'), 'path': None, 'repo': None, 'src': None, 'count': (('Проблем за всё время', 'bot.problems'),), 'probe': None}
+       for k, c, w, n, t in (('jasmin', 'jasminbot', 'jasmin', '«Жасмин»', 'Бот магазина «Жасмин»'), ('rise', 'risebot', 'rise', 'Rise', 'Бот магазина Rise'), ('wood', 'woodbot', 'wlc', 'WoodLasercut', 'Бот магазина WoodLasercut'), ('market', 'marketbot', 'market', '«Свой магазин»', 'Бот магазина «Свой магазин»'))},
 }
 ONE = 'scanner'                          # эта программа управляет только этим приложением
 APPS['scanner'] = {'title': 'Scanner Product', 'cmd': 'scanner', 'home': ('ScannerProduct', 'home-server'), 'path': '/ScannerProduct', 'repo': 'ScannerProduct', 'sub': '', 'guard': 'protect.js', 'config': None, 'sw': False, 'db': False, 'probe': None, 'count': ()}
@@ -66,6 +71,15 @@ APPS['zharnama'] = {'title': 'ShielyZharnama', 'cmd': 'zharnama', 'home': ('Shie
     'src': 'zharnama', 'schemas': ('public', 'app'), 'public': None, 'sig': 'a0106692c1ed02a1f53250f402573ddd',
     'tables': ['public.' + t for t in ('users', 'staff', 'sessions', 'act_requests', 'audit_log', 'attempts', 'ads', 'payments', 'subs', 'chat_threads', 'chat_msgs', 'cfg')],
     'push': None, 'buckets': ('ads',), 'count': (('Объявлений', 'public.ads'), ('Оплат', 'public.payments')), 'probe': ('/rest/v1/rpc/get_public', b'{}', b'"ads"')}
+# «Свой магазин» работал без базы. База создаётся здесь новой, переносить нечего. Готовые страницы собирает GitHub в ветку home-pages.
+APPS['market'] = {'title': '«Свой магазин»', 'cmd': 'market', 'home': ('SvoiMagazine', 'home-server'), 'pages': ('SvoiMagazine', 'home-pages'), 'path': '/SvoiMagazine', 'repo': 'SvoiMagazine', 'sub': '', 'guard': None, 'see': b'id="app"', 'config': None, 'sw': False,
+    'src': None, 'count': (('Товаров', 'public.products'), ('Заказов', 'public.orders')), 'probe': ('/rest/v1/categories?select=id&limit=1', None, b'[')}
+# DIAMOND: одна таблица с подписанными записями. Записи переносятся без единого изменения, иначе подпись мастера не совпадёт.
+# Имена, телефоны, письма и заказы сервер выдаёт только мастеру и самому клиенту, после проверки входа.
+APPS['diamond'] = {'title': 'DIAMOND', 'cmd': 'diamond', 'home': ('Diamond', 'home-server'), 'path': '/Diamond', 'repo': 'Diamond', 'sub': '', 'guard': 'protect.js', 'need': b'dia_book', 'config': None,
+    'patch': (('config.js', rb"(?m)^\s*url: '[^']*',", "  url: location.origin + '/Diamond',"), ('config.js', rb"(?m)^\s*key: '[^']*',", "  key: 'home',"),
+              ('index.html', rb"connect-src 'self'[^;]*;", "connect-src 'self' https://*.ts.net:10000 wss://*.ts.net:10000;")),
+    'src': 'diamond', 'schemas': ('public',), 'public': None, 'sig': None, 'raw': True, 'tables': ['public.dia'], 'push': None, 'buckets': (), 'count': (('Записей', 'public.dia'),), 'probe': ('/rest/v1/dia?select=id&limit=1', None, b'[')}
 # Бот только читает магазины этого ноутбука: заказы, заявки, чаты. @: схема магазина.
 WATCH = r'''select jsonb_build_object('staff', (select coalesce(jsonb_agg(jsonb_build_object('phone', phone, 'role', role)), '[]') from @.users where role in ('seller','developer') and not blocked), 'items', (select coalesce(jsonb_agg(z.j order by z.at), '[]') from (
       select created_at at, jsonb_build_object('kind', case when kind = 'custom' then 'custom' else 'order' end, 'key', 'order:' || id, 'no', no::text, 'sum', total, 'at', created_at,
@@ -120,7 +134,8 @@ def sig_sql(app):
     return 'select md5((select json_build_object(' + ','.join(q) + ')::text) sig'.replace('::text) sig', ')::text)')
 
 
-SPECIAL = {'auth.users': '(select id, email, encrypted_password, email_confirmed_at, last_sign_in_at, created_at, updated_at from auth.users where email is not null)',
+SPECIAL = {'public.dia': '(select id, coll, data, u from public.dia)',
+           'auth.users': '(select id, email, encrypted_password, email_confirmed_at, last_sign_in_at, created_at, updated_at from auth.users where email is not null)',
            'auth.tokens': '(select r.token, r.user_id, r.updated_at from auth.refresh_tokens r join auth.users u on u.id::text = r.user_id where not r.revoked)'}
 
 
@@ -129,7 +144,7 @@ def read_sql(app):
     seq = ','.join(f"'{x}'" for x in a['schemas'])
     files = f"(select coalesce(json_agg(json_build_object('b', bucket_id, 'n', name, 's', (metadata->>'size')::bigint)), '[]') from storage.objects where bucket_id in ({','.join(repr(b) for b in a['buckets'])}))" if a['buckets'] else "'[]'::json"
     rows = ' union all '.join(f"select '{t}' t, (select coalesce(json_agg(x), '[]') from {SPECIAL.get(t, t)} x) r" for t in a['tables'])
-    return f"""select json_build_object('at', now(), 'sig', ({sig_sql(app)}),
+    return f"""select json_build_object('at', now(), 'sig', ({sig_sql(app) if a['sig'] else 'null'}),
  'seq', (select coalesce(json_object_agg(schemaname || '.' || sequencename, last_value), '{{}}') from pg_sequences where schemaname in ({seq}) and last_value is not null),
  'files', {files}, 'tables', (select json_object_agg(t, r) from ({rows}) q));"""
 
@@ -240,7 +255,7 @@ Description={UNIT}: own address on the shared port
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec={'1min' if APP == 'bot' else '2min'}
+OnUnitActiveSec={'1min' if A.get('bot') else '2min'}
 AccuracySec=5s
 
 [Install]
@@ -337,23 +352,25 @@ def fetch():
     bad, names = [], ['server', *(['pages'] if A['repo'] else [])]
     for name in names:
         try:
-            got = download(*(A['home'] if name == 'server' else (A['repo'], 'main')), name)
+            got = download(*(A['home'] if name == 'server' else A.get('pages') or (A['repo'], 'main')), name)
             if not got:
                 print(f'{name}: версия не изменилась.')
                 continue
             files, tag = got
             if name == 'server':
-                files = {n[len(APP) + 1:]: b for n, b in files.items() if re.fullmatch(re.escape(APP) + r'/(server\.mjs|db/\d{3}_\w+\.sql)', n)}
+                files = {n[len(A.get('files', APP)) + 1:]: b for n, b in files.items() if re.fullmatch(re.escape(A.get('files', APP)) + r'/(server\.mjs|db/\d{3}_\w+\.sql)', n)}
                 if 'server.mjs' not in files or (A.get('db', True) and len(files) < 3):
                     raise ValueError('нет файлов сервера')
             else:
                 sub, guard, mark = A['sub'], A['guard'], re.compile(rb'u\.origin\s*!==\s*location\.origin')
                 files = {n[len(sub):]: b for n, b in files.items() if n.startswith(sub) and OK_PATH.match(n[len(sub):])}
-                miss = [n for n in ('index.html', 'sw.js', guard, *(['config.js'] if A['config'] else [])) if not files.get(n)]
+                miss = [n for n in ('index.html', 'sw.js', *([guard] if guard else []), *(['config.js'] if A['config'] else [])) if not files.get(n)]
                 if miss:
                     raise ValueError('нет файлов: ' + ', '.join(miss))
-                if not re.search(rb'<script src="' + guard.encode() + rb'(\?[^"]*)?">', files['index.html']):
+                if guard and not re.search(rb'<script src="' + guard.encode() + rb'(\?[^"]*)?">', files['index.html']):
                     raise ValueError('нет защиты от копирования')
+                if A.get('need') and A['need'] not in files['index.html']:
+                    raise ValueError('старый вид страницы: он не проверяет права на сервере')
                 if (A.get('sw', True) and len(mark.findall(files['sw.js'])) != 1) or files['index.html'].count(b'<head>') != 1:
                     raise ValueError('другой вид файлов страницы')
                 # База стоит на том же адресе, что и страницы. Память приложения не должна хранить ответы базы.
@@ -594,6 +611,7 @@ def ask_data():
             seen += f'\n    {host}: {err.split("failed:")[-1].strip().splitlines()[0][:160] if err else "нет ответа"}'
         else:
             print('    Адрес базы не найден сам.' + seen)
+            print('    Проект на паузе? Сообщите об этом Claude.')
             print('    Откройте Supabase. Нажмите Connect. Выберите Session pooler. Скопируйте строку.')
             try:
                 m = re.search(r'aws-\d+-[a-z0-9-]+\.pooler\.supabase\.com', input('    Вставьте строку сюда: '))
@@ -610,7 +628,7 @@ def sync(live=False):
         stop(f'{A["title"]} уже работает на этом ноутбуке. Повторный перенос сотрёт новые заказы. Данные не изменены.')
     url, old, ORDER = base_url(), HOST % FROM[A['src']][0], A['tables']
     text = ask_data().decode()
-    data = json.loads(text.replace(old, url).replace(old.replace('/', r'\/'), url) if A['repo'] else text)   # адреса фото ведут на свой сервер
+    data = json.loads(text.replace(old, url).replace(old.replace('/', r'\/'), url) if not A.get('raw') else text)   # адреса фото ведут на свой сервер
     if data.get('sig') != A['sig']:
         stop('База в Supabase изменилась после подготовки переноса. Данные не записаны. Сообщите об этом Claude.')
     T = data['tables']
@@ -665,7 +683,7 @@ def sync(live=False):
             stop('Неверное имя счётчика. Данные не записаны.')
         S.append(f"select setval('{name}', {int(v)}) is null where to_regclass('{name}') is null;")
         S.append(f"do $q$ begin perform setval('{name}', {int(v)}); end $q$;")
-    if APP == 'bot':                     # чтение магазинов идёт только через их адреса
+    if A.get('bot'):                     # чтение магазинов идёт только через их адреса
         S.append("update bot.sites set watch = '', watch_arg = '';")
     if APP == 'jasmin':
         S.append("insert into home.kv select 'role:' || phone, role from public.profiles where role in ('seller', 'developer') on conflict (key) do update set value = excluded.value;")
@@ -851,7 +869,7 @@ def answer(url):
     try:
         if not A['repo']:
             return b'"ok":true' in get(url + '/health', tries=1) or 'бот не отвечает'
-        if b'protect.js' not in get(url + '/', tries=1):
+        if A.get('see', b'protect.js') not in get(url + '/', tries=1):
             return 'открывается не та страница'
         return not A['probe'] or probe_ok(get(url + A['probe'][0], A['probe'][1], 1)) or 'база не отвечает'
     except Exception as e:
@@ -865,7 +883,7 @@ def wait_answer(url):
     return r
 
 
-def local_stores():
+def local_stores(only=None):
     """Магазины, которые открыты для всех на этом ноутбуке: имя и адрес."""
     host, found, now = ts_ready()[0], {}, APP
     cfg = ts_json('serve', 'status')
@@ -875,17 +893,22 @@ def local_stores():
         port = hp.rpartition(':')[2]
         base, have = f'https://{host}' + ('' if port == '443' else ':' + port), web.get('Handlers') or {}
         to = lambda p: (have.get(p) or {}).get('Proxy') or ''
-        if to('/') == 'unix:/run/wlc/http.sock' and os.path.exists('/var/lib/wlc/moved'):
+        if only in (None, 'wlc') and to('/') == 'unix:/run/wlc/http.sock' and os.path.exists('/var/lib/wlc/moved'):
             found['wlc'] = base + '/WoodLasercutQazaqstan'
-        if to('/Rise') and os.path.exists('/etc/systemd/system/rise.service'):
+        if only in (None, 'rise') and to('/Rise') and os.path.exists('/etc/systemd/system/rise.service'):
             found['rise'] = base + '/Rise'
-        if to('/Jasmin') == 'unix:/run/shop-jasmin/http.sock' and installed('jasmin'):
+        if only in (None, 'jasmin') and to('/Jasmin') == 'unix:/run/shop-jasmin/http.sock' and installed('jasmin'):
             use('jasmin')
             if kv('mode') == 'live':
                 found['jasmin'] = base + '/Jasmin'
             use(now)
+        if only in (None, 'market') and to('/SvoiMagazine') == 'unix:/run/shop-market/http.sock' and installed('market'):
+            use('market')
+            if kv('mode') == 'live':
+                found['market'] = base + '/SvoiMagazine'
+            use(now)
     # Адрес пропал на минуту: он остаётся в списке, пока магазин стоит на этом ноутбуке.
-    f, unit = DATA + '/stores.json', {'wlc': 'wlc', 'rise': 'rise', 'jasmin': 'shop-jasmin'}
+    f, unit = DATA + '/stores.json', {'wlc': 'wlc', 'rise': 'rise', 'jasmin': 'shop-jasmin', 'market': 'shop-market'}
     for k, v in (json.load(open(f)) if os.path.exists(f) else {}).items():
         if k not in found and k in unit and os.path.exists(f'/etc/systemd/system/{unit[k]}.service'):
             found[k] = v if isinstance(v, str) else v.get('api') or v['url']
@@ -895,25 +918,26 @@ def local_stores():
 def stores():
     """Сканер пишет в магазин на этом ноутбуке, если магазин открыт здесь для всех. Иначе он пишет по прежнему адресу."""
     form = {'wlc': lambda u: {'api': u, 'rel': True}, 'rise': lambda u: {'api': u}, 'jasmin': lambda u: {'url': u, 'key': 'home'}}
-    text, f = json.dumps({k: form[k](u) for k, u in local_stores().items()}), DATA + '/stores.json'
+    text, f = json.dumps({k: form[k](u) for k, u in local_stores().items() if k in form}), DATA + '/stores.json'
     if not os.path.exists(f) or open(f).read() != text:
         write(f, text)
 
 
 def watchers():
-    """Читает заказы, заявки и чаты магазинов для бота. Базы магазинов не меняются."""
+    """Читает заказы, заявки и чаты своего магазина. База магазина не меняется. Других магазинов этот бот не видит."""
     peek = {'a': 'chat_peek', 't': None, 'p': {'device': '0' * 64}}
     kind = {'wlc': ('wood', 1, 'WoodLasercut Qazaqstan', 'WoodLasercut', '#/cab', 'wlc', 'wlc', WATCH.replace('@', 'wlc')), 'rise': ('rise', 2, 'Rise', 'Rise', '#/cab', 'rise', 'rise', WATCH.replace('@', 'rise')),
-            'jasmin': ('jasmin', 3, 'Жасмин', 'Жасмин', '', 'shop_jasmin', 'shop_jasmin', "select home.watch_jasmin('');")}
-    found, sql, uid = local_stores(), ["set client_min_messages = warning;"], pwd.getpwnam(USER)
+            'jasmin': ('jasmin', 3, 'Жасмин', 'Жасмин', '', 'shop_jasmin', 'shop_jasmin', "select home.watch_jasmin('');"),
+            'market': ('market', 4, 'Свой магазин', 'Свой магазин', '#/seller-cabinet', 'shop_market', 'shop_market', 'select home.watch_market();')}
+    found, sql, uid = {k: u for k, u in local_stores(A['bot']).items() if k == A['bot']}, ["set client_min_messages = warning;"], pwd.getpwnam(USER)
     for k, u in found.items():
         name, sort, title, mark, cab, user, db, query = kind[k]
-        port = next((m.group(1) for m in [re.search(r'PGPORT=(\d+)', open(f'/etc/systemd/system/{"shop-jasmin" if k == "jasmin" else k}.service').read())] if m), '5432')
+        port = next((m.group(1) for m in [re.search(r'PGPORT=(\d+)', open(f'/etc/systemd/system/{"shop-" + k if k in ("jasmin", "market") else k}.service').read())] if m), '5432')
         r = subprocess.run(['runuser', '-u', user, '--', 'psql', '-XqAt', '-p', port, '-d', db, '-v', 'ON_ERROR_STOP=1', '-f', '-'], cwd='/', input=('set default_transaction_read_only = on;\n' + query).encode(), capture_output=True)
         text = r.stdout.decode().strip() if not r.returncode else ''
         write(f'{DATA}/watch-{name}.json', text or '{"error":"база магазина не отвечает"}', 0o600)
         os.chown(f'{DATA}/watch-{name}.json', uid.pw_uid, uid.pw_gid)
-        api = {'url': u + '/rest/v1/products?select=id&limit=1', 'method': 'GET', 'key': 'home'} if k == 'jasmin' else {'url': u + '/api', 'method': 'POST', 'body': peek}
+        api = {'url': u + '/rest/v1/products?select=id&limit=1', 'method': 'GET', 'key': 'home'} if k in ('jasmin', 'market') else {'url': u + '/api', 'method': 'POST', 'body': peek}
         lit = lambda x: "'" + (x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)).replace("'", "''") + "'"
         sql.append(f"insert into bot.sites(id, sort, name, url, marker, api, remote, cabinet, active) values ({lit(name)}, {sort}, {lit(title)}, {lit(u + '/')}, {lit(mark)}, {lit(api)}, {lit({'url': 'http://home/local/' + name, 'key': 'home', 'secret': ''})}, {lit(u + '/' + cab)}, true)"
                    " on conflict (id) do update set url = excluded.url, api = excluded.api, remote = excluded.remote, cabinet = excluded.cabinet where (bot.sites.url, bot.sites.api, bot.sites.remote) is distinct from (excluded.url, excluded.api, excluded.remote);")
@@ -927,7 +951,7 @@ def keep():
     """Другая программа на общем порту может убрать весь порт. Проверка возвращает адрес этого приложения."""
     if not installed(APP) or not kv('mode'):
         return
-    if APP == 'bot':
+    if A.get('bot'):
         return watchers()
     if APP == 'scanner':
         stores()
@@ -951,6 +975,8 @@ def install():
     print('2/6 Готовлю программы' + (f' и свою базу {USER}' if A.get('db', True) else ''), flush=True)
     db, url = packages(), f'https://{host}:{PORT}{A["path"]}' if A['path'] else 'http://home'
     make_base(db)
+    if A.get('bot'):
+        old_bot()
     os.makedirs(LIB, exist_ok=True)
     os.makedirs(ETC, mode=0o700, exist_ok=True)
     if os.path.realpath(__file__) != BIN:
@@ -970,10 +996,14 @@ def install():
     if not A.get('db', True):
         print('4/6 Записываю адреса магазинов')
         stores()
-    elif APP == 'bot':
-        print('4/6 Нахожу магазины на этом ноутбуке')
+    elif A.get('bot'):
+        print(f'4/6 Нахожу магазин {A["store"]} на этом ноутбуке')
         kv('mode', 'live')
         watchers()
+    elif not A['src']:
+        print('4/6 База новая, переносить нечего')
+        if not kv('mode'):
+            kv('mode', 'check')
     elif print('4/6 Переношу данные') or kv('mode') == 'live':
         print('    Приложение уже работает здесь. Данные не меняю.')
     else:
@@ -987,6 +1017,9 @@ def install():
             serve(not A.get('db', True) and not handlers()[0])
         print('6/6 Проверяю адрес. Первый раз это занимает до двух минут', flush=True)
         wait_answer(url)
+        if APP == 'market' and not kv('house'):
+            print('    Магазин стоит. Теперь нужен владелец.')
+            code(True)
     else:
         print('5/6 Адрес не нужен: бот сам спрашивает Telegram')
         print('6/6 Сохраняю токен')
@@ -999,9 +1032,17 @@ def install():
 def live():
     print(f'\n===== {A["title"]} =====')
     ts_ready()
+    if not A['src'] and not kv('house'):
+        stop(f'Владельца ещё нет. Введите: sudo {CMD} code')
     if kv('mode') != 'live':
-        print('1/3 Переношу последние данные')
-        sync(live=True)
+        if A['src']:
+            print('1/3 Переношу последние данные')
+            sync(live=True)
+        else:
+            print('1/3 Включаю рабочий режим')
+            kv('mode', 'live')
+            run('systemctl', 'restart', UNIT + '.service')
+            healthy()
         backup('перед переключением')
     print('2/3 Открываю адрес для всех')
     if not (ours() and handlers()[1]):
@@ -1017,17 +1058,54 @@ def update():
         stop('Загрузка не удалась.\n' + run('journalctl', '-u', UNIT + '-update.service', '-n', '10', '-o', 'cat', '--no-pager', check=False))
 
 
+def code(skip=False):
+    """Номер владельца и одноразовый код входа. Код виден только на этом ноутбуке."""
+    if APP != 'market':
+        stop('Этой команды нет.')
+    try:
+        d = re.sub(r'\D', '', input('    Введите номер телефона владельца, например 87001234567: '))
+    except (EOFError, OSError):
+        d = ''
+    if not d and skip:
+        return print(f'    Номера ещё нет. Позже введите: sudo {CMD} code')
+    if len(d) not in (10, 11) or (len(d) == 11 and d[0] not in '78') or d[-10] != '7':
+        stop(f'Номер имеет неверный вид. Введите: sudo {CMD} code')
+    c = psql("select home.owner_code('+7' || :'p');", p=d[-10:])
+    print(f'    Ваш код входа: {c}. Код действует 15 минут. Код работает один раз.')
+    print('    Откройте магазин. Нажмите «Войти». Введите номер и этот код.')
+
+
+def old_bot():
+    """Прежний общий бот следил за всеми магазинами. Теперь у каждого магазина свой бот. Общий бот останавливается, его данные остаются."""
+    if installed('bot') and run('systemctl', 'is-enabled', 'shop-bot.service', check=False).strip() == 'enabled':
+        for u in ('shop-bot-keep.timer', 'shop-bot-update.timer', 'shop-bot-copy.timer', 'shop-bot.service'):
+            run('systemctl', 'disable', '--now', u, check=False)
+        print('    Прежний общий бот остановлен. Его данные остались на ноутбуке.')
+
+
 def secret(skip=False):
-    if APP != 'bot':
+    if not A.get('bot'):
         stop('Этой команды нет.')
     try:
         v = getpass.getpass('    Вставьте токен бота Telegram. Экран не показывает текст.\n    Токена ещё нет? Нажмите Enter: ').strip()
     except (EOFError, OSError):
         v = ''
     if not v:
-        return print('    Токена ещё нет. Бот следит, но не пишет. Позже введите: sudo sitebot secret')
+        return print(f'    Токена ещё нет. Бот следит, но не пишет. Позже введите: sudo {CMD} secret')
     if not re.fullmatch(r'\d+:[\w-]{30,}', v):
         stop('Текст имеет неверный вид. Ничего не сохранено.')
+    # Один токен работает только в одном боте. Иначе боты забирают сообщения друг у друга.
+    for k, a in APPS.items():
+        f = f'/etc/shop-{k}/secrets.env'
+        if a.get('bot') and k != APP and os.path.exists(f) and f'TELEGRAM_BOT_TOKEN={v.split(":")[0]}:' in open(f).read():
+            stop(f'Этот токен уже имеет {a["title"]}. Создайте в @BotFather другого бота. Ничего не сохранено.')
+    try:
+        with urllib.request.urlopen(f'{TELEGRAM}/bot{v}/getMe', timeout=15) as x:
+            print('    Telegram знает этого бота: @' + str(json.load(x)['result']['username']))
+    except urllib.error.HTTPError:
+        stop('Telegram не принял токен. Скопируйте токен из @BotFather ещё раз. Ничего не сохранено.')
+    except (OSError, ValueError, KeyError):
+        print('    Нет связи с Telegram. Токен сохраняю без проверки.')
     write(SECRETS, f'TELEGRAM_BOT_TOKEN={v}\n', 0o600)
     run('systemctl', 'restart', UNIT + '.service')
     print('Сохранено.' if healthy() else 'Сервер не отвечает. Пришлите снимок этого текста.')
@@ -1049,16 +1127,17 @@ def status():
     print(f'{A["title"]}: ' + ('ГОТОВО' if res is True else 'НЕ ОТВЕЧАЕТ: ' + str(res)))
     if not A['path']:
         s = json.load(open(DATA + '/stores.json')) if os.path.exists(DATA + '/stores.json') else {}
-        print('  Следит: ' + (', '.join({'jasmin': '«Жасмин»', 'rise': 'Rise', 'wlc': 'WoodLasercut'}[x] for x in s) or 'магазинов на этом ноутбуке ещё нет'))
-        print('  Telegram: ' + ('токен сохранён' if 'TELEGRAM_BOT_TOKEN=' in (open(SECRETS).read() if os.path.exists(SECRETS) else '') else 'токена ещё нет. Введите: sudo sitebot secret'))
-        print(f'  База:   {USER}, только для бота.')
+        print(f'  Следит: {A["store"]}, только за этим магазином.' if A['bot'] in s else f'  Следит: пока нет. Магазин {A["store"]} ещё не открыт на этом ноутбуке. Бот найдёт его сам.')
+        print('  Telegram: ' + ('токен сохранён' if 'TELEGRAM_BOT_TOKEN=' in (open(SECRETS).read() if os.path.exists(SECRETS) else '') else f'токена ещё нет. Введите: sudo {CMD} secret'))
+        print(f'  База:   {USER}, только для этого бота.')
         return
     print(f'  Адрес:  {url}/')
+    print('          Не копируйте адрес с этого экрана: экран делит его на две строки. Откройте ссылку из чата.')
     print('  Режим:  ' + {'live': 'рабочий, ОТКРЫТ ДЛЯ ВСЕХ' if handlers()[1] else 'рабочий, закрыт для других', 'check': 'проверка, виден только в вашей сети Tailscale'}.get(mode, 'данных ещё нет'))
     if not A.get('db', True):
         s = json.load(open(DATA + '/stores.json')) if os.path.exists(DATA + '/stores.json') else {}
         print('  База:   не нужна. Входы и черновики хранит телефон.')
-        print('  Магазины на этом ноутбуке: ' + (', '.join({'jasmin': '«Жасмин»', 'rise': 'Rise', 'wlc': 'WoodLasercut'}[x] for x in s) or 'ещё нет'))
+        print('  Магазины на этом ноутбуке: ' + (', '.join({'jasmin': '«Жасмин»', 'rise': 'Rise', 'wlc': 'WoodLasercut', 'market': '«Свой магазин»'}[x] for x in s) or 'ещё нет'))
         return
     print(f'  База:   {USER}, только для этого приложения.' + ''.join(f' {n}: {psql(f"select count(*) from {t};")}.' for n, t in A['count']))
     last = (copies() or [''])[0]
@@ -1096,11 +1175,13 @@ def remove():
 def main():
     use(ONE)
     cmd, args = (sys.argv[1:] or ['status'])[0], sys.argv[2:]
-    if APP == 'bot' and cmd in ('sync', 'live'):
+    if A.get('bot') and cmd in ('sync', 'live'):
         stop('Бот уже работает. Команда не нужна.')
     if not A.get('db', True) and cmd in ('sync', 'live', 'backup', 'backups', 'restore'):
         stop('Это приложение не имеет базы. Команда не нужна.')
-    todo = {'install': install, 'status': status, 'sync': lambda: (sync(), status()), 'live': live, 'update': lambda: (update(), status()), 'backup': backup, 'fetch': fetch, 'apply': apply, 'keep': keep, 'secret': secret,
+    if cmd == 'sync' and not A.get('src'):
+        stop('Переносить нечего. Команда не нужна.')
+    todo = {'code': code, 'install': install, 'status': status, 'sync': lambda: (sync(), status()), 'live': live, 'update': lambda: (update(), status()), 'backup': backup, 'fetch': fetch, 'apply': apply, 'keep': keep, 'secret': secret,
             'start': lambda: switch(True), 'stop': lambda: switch(False), 'backups': backups, 'remove': remove, 'restore': lambda: restore(*args[:1])}.get(cmd)
     if not todo:
         stop('Команды: install, status, sync, live, update, start, stop, backup, backups, restore, remove')
