@@ -1,0 +1,19 @@
+01-01 02:36:27.046  6367  6367 D AndroidRuntime: Shutting down VM
+01-01 02:36:29.412  2017  3935 I ActivityManager: START u0 {flg=0x10000000 cmp=kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity} from uid 2000
+01-01 02:36:29.483  2017  2034 I ActivityManager: Start proc 6389:kz.shieli.zharnama/u0a90 for activity kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity
+01-01 02:36:29.835  6389  6389 I chromium: [INFO:library_loader_hooks.cc(36)] Chromium logging enabled: level = 0, default verbosity = 0
+01-01 02:36:29.847  6389  6389 I cr_BrowserStartup: Initializing chromium process, singleProcess=false
+01-01 02:36:29.856  2017  2034 I ActivityManager: Start proc 6414:com.android.chrome:sandboxed_process0/u0i6 for webview_service kz.shieli.zharnama/org.chromium.content.app.SandboxedProcessService0
+01-01 02:36:30.092  1963  1963 D SurfaceFlinger: duplicate layer name: changing kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity to kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity#1
+01-01 02:36:30.151  6414  6436 I chromium: [INFO:library_loader_hooks.cc(36)] Chromium logging enabled: level = 0, default verbosity = 0
+01-01 02:36:30.724  2017  2040 I ActivityManager: Displayed kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity: +1s185ms
+01-01 02:36:31.336  6389  6389 I chromium: [INFO:CONSOLE(329)] "Uncaught SyntaxError: Unexpected token ?", source: https://admin-home-pc.tail1934ef.ts.net:10000/ShielyZharnama/ (329)
+01-01 02:36:45.226  2017  2194 W ActivityManager: Force removing ActivityRecord{2fe2188 u0 kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity t12}: app died, no saved state
+01-01 02:36:45.250  2017  2088 W InputDispatcher: channel '36ce1a9 kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity (server)' ~ Consumer closed input channel or an error occurred.  events=0x9
+01-01 02:36:45.250  2017  2088 E InputDispatcher: channel '36ce1a9 kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity (server)' ~ Channel is unrecoverably broken and will be disposed!
+01-01 02:36:45.250  2017  2088 W InputDispatcher: channel 'a364ecf kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity (server)' ~ Consumer closed input channel or an error occurred.  events=0x9
+01-01 02:36:45.250  2017  2088 E InputDispatcher: channel 'a364ecf kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity (server)' ~ Channel is unrecoverably broken and will be disposed!
+01-01 02:36:45.263  2017  2064 W InputDispatcher: Attempted to unregister already unregistered input channel '36ce1a9 kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity (server)'
+01-01 02:36:45.265  2017  2064 W InputDispatcher: Attempted to unregister already unregistered input channel 'a364ecf kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity (server)'
+01-01 02:36:45.281  1963  2677 W SurfaceFlinger: Attempting to destroy on removed layer: a364ecf kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity#0
+01-01 02:36:45.281  1963  2677 W SurfaceFlinger: Attempting to destroy on removed layer: 36ce1a9 kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity#0

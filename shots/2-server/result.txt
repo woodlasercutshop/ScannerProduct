@@ -1,0 +1,15 @@
+Android SDK 34, WebView Current WebView package (name, version): (com.google.android.webview, 113.0.5672.136)
+ok   DIAMOND: страница с сервера
+     {"адрес":"https://admin-home-pc.tail1934ef.ts.net:10000/Diamond/","имя":"DIAMOND","текст":"DIAMOND EN Happy New Year 2027! We wish you style, confidence and great haircuts in the new year! Salon “DIAMOND” Professional men’s haircuts. Beard, moustache, brows and care. Book 24/7 with our bot.","мост":true,"защита":"none","слои":0,"картинки":[]}
+ok   DIAMOND: ошибок страницы нет
+     память: TOTAL    83053
+ok   DIAMOND: работает через 25 секунд | TOTAL    78711
+ok   Scanner Product: страница с сервера
+FAIL Scanner Product cdp
+01-01 02:34:15.258     0     0 I init    : Service 'exec 23 (/system/bin/lmkd --reinit)' (pid 5632) exited with status 0 oneshot service took 0.036000 seconds in background
+01-01 02:34:15.261     0     0 I init    : Sending signal 9 to service 'exec 23 (/system/bin/lmkd --reinit)' (pid 5632) process group...
+01-01 02:34:19.062   546  2229 I ActivityManager: Process com.google.android.gms.persistent (pid 1527) has died: fg  BTOP
+01-01 02:34:19.064   546  2229 I ActivityManager: Killing 5133:kz.scanner.product/u0a193 (adj 0): depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc com.google.android.gms.persistent (adj -10000)
+01-01 02:34:19.071   546   560 I ActivityManager: Process com.google.android.gms (pid 1574) has died: fg  BTOP
+01-01 02:34:20.137   546  1937 I ActivityManager: Process com.google.android.gms.ui (pid 4619) has died: fg  SVC 
+Ошибок: 1

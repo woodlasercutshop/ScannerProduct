@@ -1,0 +1,24 @@
+Android SDK 28, WebView Current WebView package (name, version): (com.android.chrome, 69.0.3497.100)
+ok   установка WoodLasercut | Performing Streamed Install
+Success
+ok   установка Rise | Performing Streamed Install
+Success
+ok   установка Жасмин | Performing Streamed Install
+Success
+ok   установка Свой магазин | Performing Streamed Install
+Success
+ok   установка Шиелі Жарнама | Performing Streamed Install
+Success
+ok   установка DIAMOND | Performing Streamed Install
+Success
+ok   установка Scanner Product | Performing Streamed Install
+Success
+ok   все семь стоят рядом
+ok   запуск WoodLasercut | mResumedActivity: ActivityRecord{907a1f u0 kz.woodlasercut.qazaqstan/kz.prilozhenie.okno.MainActivity t6}
+ok   запуск Rise | mResumedActivity: ActivityRecord{dd35b5e u0 kz.rise.mebel/kz.prilozhenie.okno.MainActivity t7}
+ok   запуск Жасмин | mResumedActivity: ActivityRecord{a367596 u0 kz.jasmin.duken/kz.prilozhenie.okno.MainActivity t8}
+ok   запуск Свой магазин | mResumedActivity: ActivityRecord{4f0107 u0 kz.svoi.magazine/kz.prilozhenie.okno.MainActivity t9}
+ok   запуск DIAMOND | mResumedActivity: ActivityRecord{1da8c7c u0 kz.diamond.barbershop/kz.prilozhenie.okno.MainActivity t10}
+ok   запуск Scanner Product | mResumedActivity: ActivityRecord{dbc45b u0 kz.scanner.product/kz.prilozhenie.okno.MainActivity t11}
+ok   запуск Шиелі Жарнама | mResumedActivity: ActivityRecord{2fe2188 u0 kz.shieli.zharnama/kz.prilozhenie.okno.MainActivity t12}
+ВСЕ ПРОВЕРКИ ПРОШЛИ

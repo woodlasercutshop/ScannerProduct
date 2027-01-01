@@ -1,0 +1,31 @@
+Android SDK 34, WebView Current WebView package (name, version): (com.google.android.webview, 113.0.5672.136)
+Success
+ok   учебная страница открылась
+ok   режим приложения
+ok   буфер обмена
+ok   WhatsApp: ссылка target=_blank ушла наружу | act=android.intent.action.VIEW dat=https://wa.me/... cmp=com.android.chrome/com.google.android.apps.chrome.IntentDispatcher
+ok   WhatsApp: window.open ушёл наружу
+ok   Kaspi: noopener ушёл наружу
+ok   ссылка после ожидания
+ok   телефон: набор номера
+ok   kaspi:// без приложения: страница на месте
+ok   своя ссылка target=_blank открыта здесь
+ok   «Назад» вернул страницу
+ok   «Назад» внутри страницы | #a1
+ok   «Назад» на первом экране сворачивает приложение | topResumedActivity=ActivityRecord{411d960 u0 com.google.android.dialer/com.android.dialer.main.impl.MainActivity t13}
+ok   текст не выделяется
+ok   файл сохранён в «Загрузки»
+ok   печать страницы
+ok   окно печати само открыло печать
+ok   окно печати закрывается
+ok   «Поделиться»
+ok   «Поделиться» файлом
+ok   телефон спросил о камере
+ok   камера даёт видео | 960
+ok   выбор фото: галерея и камера
+ok   фото попало на страницу | 1000000020.png 105035
+ok   кнопка снимка открыла камеру
+ok   снимок попал на страницу
+ok   нет связи: понятное сообщение
+ok   «Повторить» открывает страницу
+ВСЕ ПРОВЕРКИ ПРОШЛИ

@@ -1,0 +1,25 @@
+Android SDK 34, WebView Current WebView package (name, version): (com.google.android.webview, 113.0.5672.136)
+ok   WoodLasercut: страница с сервера
+     {"адрес":"https://admin-home-pc.tail1934ef.ts.net:10000/WoodLasercutQazaqstan/#/login","имя":"WoodLasercut Qazaqstan — подарки и лазерная гравировка","текст":"WoodLasercut QAZAQSTAN ҚАЗ Вход и регистрация Введите номер телефона. Новый покупатель сразу начнёт регистрацию. Номер телефона Продолжить или Смотреть магазин без регистрации Главная Каталог К праздн","мост":true,"защита":"none","слои":0,"картинки":[]}
+ok   WoodLasercut: ошибок страницы нет
+     память: TOTAL    78620
+ok   WoodLasercut: работает через 25 секунд | TOTAL    76067
+ok   Rise: страница с сервера
+FAIL Rise cdp
+01-01 02:34:25.708     0     0 I init    : Service 'exec 23 (/system/bin/lmkd --reinit)' (pid 5767) exited with status 0 oneshot service took 0.072000 seconds in background
+01-01 02:34:25.714     0     0 I init    : Sending signal 9 to service 'exec 23 (/system/bin/lmkd --reinit)' (pid 5767) process group...
+01-01 02:34:28.033   546   975 I ActivityManager: Process com.google.android.gms.persistent (pid 1517) has died: fg  BTOP
+01-01 02:34:28.037   546   975 I ActivityManager: Killing 5361:kz.rise.mebel/u0a193 (adj 0): depends on provider com.google.android.gms/.fonts.provider.FontsProvider in dying proc com.google.android.gms.persistent (adj -10000)
+01-01 02:34:28.049   546   974 I ActivityManager: Process com.google.android.gms (pid 1604) has died: fg  BTOP
+01-01 02:34:29.131   546  1252 I ActivityManager: Process com.google.android.gms.ui (pid 4730) has died: fg  SVC 
+ok   Жасмин: страница с сервера
+     {"адрес":"https://admin-home-pc.tail1934ef.ts.net:10000/Jasmin/","имя":"Жасмин","текст":"Жасмин магазин товаров для дома 🎄 ⬇ ҚАЗ 🎄🎁❄️ С наступающим Новым годом! Всё для дома и праздничного стола Продукты, товары для дома и подарки. Заберите заказ в магазине. Оплата через Kaspi. Каталог","мост":true,"защита":"none","слои":0,"картинки":[]}
+ok   Жасмин: ошибок страницы нет
+     память: TOTAL    84166
+ok   Жасмин: работает через 25 секунд | TOTAL    81413
+ok   Свой магазин: страница с сервера
+     {"адрес":"https://admin-home-pc.tail1934ef.ts.net:10000/SvoiMagazine/","имя":"Главная — Свой магазин","текст":"С Свой магазин location_on Алматы Поиск товара search Магазин открыт Первые товары скоро появятся. Категории Телефоны Компьютеры Красота ТВ и Аудио Для дома Обувь Хиты продаж Все Товаров пока нет home","мост":true,"защита":"none","слои":0,"картинки":["https://lh3.googleusercontent.com/aida/ALJJyrCJWyygAVxsNbp4iIJpcJRYBgiLxIld27ema5S0XuHAyiI","https://lh3.googleusercontent.com/aida/ALJJyrD9JsL-I2T-Llbk9i1vFd9GSJmZiRPQomIPMimeEDPKRvP","https://lh3.googleusercontent.com/aida/ALJJyrCLwic-Qa5vdQh-2sh5AB-mUluSVPIKKbNqJZpOJI8VK_v","https://lh3.googleusercontent.com/aida/ALJJyrCXPx0K-GFMUM0UIQ31wpLSFT1in1RKTOsbj3pVMQg4L4L"]}
+ok   Свой магазин: ошибок страницы нет
+     память: TOTAL    77147
+ok   Свой магазин: работает через 25 секунд | TOTAL    74838
+Ошибок: 1

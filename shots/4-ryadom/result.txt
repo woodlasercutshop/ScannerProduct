@@ -1,0 +1,39 @@
+Android SDK 34, WebView Current WebView package (name, version): (com.google.android.webview, 113.0.5672.136)
+ok   установка WoodLasercut | Serving...
+Performing Incremental Install
+Success
+Install command complete in 2894 ms
+ok   установка Rise | Serving...
+Performing Incremental Install
+Success
+Install command complete in 1423 ms
+ok   установка Жасмин | Serving...
+Performing Incremental Install
+Success
+Install command complete in 1093 ms
+ok   установка Свой магазин | Serving...
+Performing Incremental Install
+Success
+Install command complete in 804 ms
+ok   установка Шиелі Жарнама | Serving...
+Performing Incremental Install
+Success
+Install command complete in 620 ms
+ok   установка DIAMOND | Serving...
+Performing Incremental Install
+Success
+Install command complete in 848 ms
+ok   установка Scanner Product | Serving...
+Performing Incremental Install
+Success
+Install command complete in 541 ms
+ok   все семь стоят рядом
+ok   запуск WoodLasercut | topResumedActivity=ActivityRecord{a40e1c4 u0 kz.woodlasercut.qazaqstan/kz.prilozhenie.okno.MainActivity t8}
+FAIL запуск Rise | topResumedActivity=ActivityRecord{3e29177 u0 com.google.android.apps.nexuslauncher/.NexusLauncherActivity t7}
+ok   запуск Жасмин | topResumedActivity=ActivityRecord{462a892 u0 kz.jasmin.duken/kz.prilozhenie.okno.MainActivity t10}
+ok   запуск Свой магазин | topResumedActivity=ActivityRecord{9670c47 u0 kz.svoi.magazine/kz.prilozhenie.okno.MainActivity t11}
+ok   запуск DIAMOND | topResumedActivity=ActivityRecord{d4a003 u0 kz.diamond.barbershop/kz.prilozhenie.okno.MainActivity t12}
+ok   запуск Scanner Product | topResumedActivity=ActivityRecord{f33358a u0 kz.scanner.product/kz.prilozhenie.okno.MainActivity t13}
+нет снимка r-zharnama
+FAIL запуск Шиелі Жарнама
+Ошибок: 2
