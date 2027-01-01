@@ -54,12 +54,13 @@ try {
     sh(`am force-stop ${id}`); adb('reverse', '--remove-all'); go(id); await zz(5000); shot('12-offline'); await check('нет связи: понятное сообщение', () => /(Нет связи с сервером|байланыс)/.test(ui()), 15000); adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`); await tap(/text="(Повторить|Қайталау)"/); await check('«Повторить» открывает страницу', () => attach(id)); adb('uninstall', id);
   }
   // 2. Готовые сборки: семь приложений рядом, настоящий сервер.
+  // Сравнение: та же страница в Chrome на том же эмуляторе.
+  if (PART === 'chrome') { sh("echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"); sh('am set-debug-app --persistent com.android.chrome'); const a = apps.find(x => x.key === process.argv[3]); sh(`am start -a android.intent.action.VIEW -d ${a.site} com.android.chrome`); await zz(25000); shot('chrome'); ok('Chrome: ' + a.name + ', эмулятор жив', /device$/m.test(adb('devices')), adb('devices')); }
   if (PART === 'ryadom') {
   execFileSync('bash', ['-c', '[ -f /tmp/t.jks ] || keytool -genkeypair -keystore /tmp/t.jks -storepass 123456 -keypass 123456 -alias t -keyalg RSA -validity 9 -dname CN=t']);
   for (const a of apps) { execFileSync('bash', ['-c', `B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1) && $B/zipalign -f -p 4 ${apk(a.key, 'release')} /tmp/r.apk && $B/apksigner sign --ks /tmp/t.jks --ks-pass pass:123456 /tmp/r.apk`]); const r = adb('install', '/tmp/r.apk').trim(); ok('установка ' + a.name, /^Success/m.test(r), r.slice(0, 200)); }
   const pk = sh('pm list packages'); ok('все семь стоят рядом', apps.every(a => pk.includes('package:' + a.id + '\n') || pk.includes('package:' + a.id)));
-  for (const a of apps) { clr(); go(a.id); await zz(14000); shot('r-' + a.key); ok('запуск ' + a.name, !!sh(`pidof ${a.id}`).trim() && top().includes(a.id) && !/FATAL EXCEPTION/.test(sh('logcat -d')), top()); sh(`am force-stop ${a.id}`); }
-  sh('input keyevent KEYCODE_HOME'); await zz(800); sh('input swipe 540 1900 540 500 300'); await zz(2000); shot('launcher');
+  for (const a of [...apps].sort((x, y) => (x.key === 'zharnama') - (y.key === 'zharnama'))) { if (a.key === 'zharnama') { sh('input keyevent KEYCODE_HOME'); await zz(800); sh('input swipe 540 1900 540 500 300'); await zz(2000); shot('launcher'); } clr(); go(a.id); await zz(14000); shot('r-' + a.key); ok('запуск ' + a.name, !!sh(`pidof ${a.id}`).trim() && top().includes(a.id) && !/FATAL EXCEPTION/.test(sh('logcat -d')), top()); sh(`am force-stop ${a.id}`); }
   }
   // 3. То же с проверкой содержания страницы.
   const mem = id => (sh('dumpsys meminfo ' + id).match(/TOTAL PSS:\s*(\d+)|TOTAL\s+(\d+)/) || [])[0] || 'нет', crash = () => sh('logcat -d -b crash').slice(-1500) + sh('logcat -d').split('\n').filter(l => /lowmemorykiller|lmkd|Fatal signal|has died|Killing .*kz\./.test(l)).slice(-6).join('\n');
