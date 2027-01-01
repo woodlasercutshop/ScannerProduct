@@ -1,0 +1,9 @@
+[
+ {"key":"wlc","id":"kz.woodlasercut.qazaqstan","name":"WoodLasercut","site":"https://admin-home-pc.tail1934ef.ts.net:10000/WoodLasercutQazaqstan/","bar":"#171310","bg":"#201E1E","light":false,"code":1,"ver":"1.0","file":"WoodLasercutQazaqstan"},
+ {"key":"rise","id":"kz.rise.mebel","name":"Rise","site":"https://admin-home-pc.tail1934ef.ts.net/Rise/","bar":"#144A31","bg":"#FFFFFF","light":false,"code":1,"ver":"1.0","file":"Rise"},
+ {"key":"jasmin","id":"kz.jasmin.duken","name":"Жасмин","site":"https://admin-home-pc.tail1934ef.ts.net:10000/Jasmin/","bar":"#E3262B","bg":"#FFF4DC","light":false,"code":1,"ver":"1.0","file":"Jasmin"},
+ {"key":"market","id":"kz.svoi.magazine","name":"Свой магазин","site":"https://admin-home-pc.tail1934ef.ts.net:10000/SvoiMagazine/","bar":"#D92638","bg":"#F5F6F8","light":false,"code":1,"ver":"1.0","file":"SvoiMagazine"},
+ {"key":"zharnama","id":"kz.shieli.zharnama","name":"Шиелі Жарнама","site":"https://admin-home-pc.tail1934ef.ts.net:10000/ShielyZharnama/","bar":"#C0178F","bg":"#FAF8FF","light":false,"code":1,"ver":"1.0","file":"ShielyZharnama"},
+ {"key":"diamond","id":"kz.diamond.barbershop","name":"DIAMOND","site":"https://admin-home-pc.tail1934ef.ts.net:10000/Diamond/","bar":"#0A0A0A","bg":"#0A0A0A","light":false,"code":1,"ver":"1.0","file":"Diamond"},
+ {"key":"scanner","id":"kz.scanner.product","name":"Scanner Product","site":"https://admin-home-pc.tail1934ef.ts.net:10000/ScannerProduct/","bar":"#C8102E","bg":"#C8102E","light":false,"code":1,"ver":"1.0","file":"ScannerProduct"}
+]

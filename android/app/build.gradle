@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+// Одна программа, семь приложений. Список лежит в apps.json.
+def list = new groovy.json.JsonSlurper().parse(file('../../apps.json'))
+android {
+  namespace 'kz.prilozhenie.okno'
+  compileSdk 36
+  defaultConfig { minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+  buildFeatures { buildConfig true; resValues true }
+  flavorDimensions 'app'
+  productFlavors {
+    list.each { a ->
+      create(a.key) {
+        dimension 'app'; applicationId a.id; versionCode a.code; versionName a.ver
+        resValue 'string', 'app_name', '"' + a.name + '"'
+        resValue 'color', 'bar', a.bar
+        resValue 'color', 'bg', a.bg
+        resValue 'bool', 'light', a.light.toString()
+        buildConfigField 'String', 'SITE', '"' + a.site + '"'
+      }
+    }
+  }
+  buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  lint { abortOnError false; checkReleaseBuilds false }
+}
+dependencies { implementation 'androidx.core:core:1.16.0'; implementation 'androidx.webkit:webkit:1.12.1' }
