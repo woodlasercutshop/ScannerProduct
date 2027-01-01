@@ -64,6 +64,8 @@ public class MainActivity extends Activity {
       @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse e) { if (r.isForMainFrame() && e.getStatusCode() >= 500) fail(); }
       @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) { h.cancel(); if (e.getUrl() != null && mine(Uri.parse(e.getUrl()))) fail(); }
       @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap i) { if (failed && u != null && mine(Uri.parse(u))) { failed = false; repaired = true; } }
+      // Цвет приложения виден только до открытия страницы. Потом основа белая, как в браузере.
+      @Override public void onPageCommitVisible(WebView v, String u) { v.setBackgroundColor(Color.WHITE); }
       @Override public void onPageFinished(WebView v, String u) { if (!failed && repaired && u != null && mine(Uri.parse(u))) { repaired = false; v.clearHistory(); } }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
     });
