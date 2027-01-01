@@ -85,6 +85,14 @@ public class MainActivity extends Activity {
     });
     web.setDownloadListener((u, ua, cd, mime, len) -> load(u, ua, cd, mime));
     if (b == null || web.restoreState(b) == null) web.loadUrl(site());
+    if (b == null) fresh();
+  }
+  /** Старая программа просмотра страниц не открывает приложение. Её обновляет Google Play. */
+  private void fresh() {
+    PackageInfo p = WebViewCompat.getCurrentWebViewPackage(this); int v; try { v = Integer.parseInt(p.versionName.split("\\.")[0]); } catch (Exception e) { return; }
+    if (v >= 90) return; String n = p.packageName;
+    new AlertDialog.Builder(this).setMessage(t("На телефоне старая версия программы «" + ("com.android.chrome".equals(n) ? "Chrome" : "Android System WebView") + "». Обновите её. Потом откройте приложение снова.", "Телефонда «" + ("com.android.chrome".equals(n) ? "Chrome" : "Android System WebView") + "» бағдарламасының ескі нұсқасы тұр. Оны жаңартыңыз. Содан кейін қолданбаны қайта ашыңыз."))
+      .setPositiveButton(t("Обновить", "Жаңарту"), (d, w) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + n))); } catch (Exception e) { outside(Uri.parse("https://play.google.com/store/apps/details?id=" + n)); } }).setNegativeButton(t("Закрыть", "Жабу"), null).show();
   }
   private void common(WebView w) {
     WebSettings s = w.getSettings();
