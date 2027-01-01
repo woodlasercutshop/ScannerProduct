@@ -85,7 +85,7 @@ function shell(html, cls) { if (!E) { E = document.createElement('section'); E.c
 function leave() { E?.remove(); E = null; document.documentElement.style.overflow = ''; if (location.hash === '#vhod') history.replaceState(null, '', location.pathname + location.search); }
 function login() {
   shell(`<form class="in"><h2>Вход владельца</h2><p class="hint">Пароль задаёт команда на ноутбуке: <b data-copy-ok>sudo vitrina parol</b></p><input type="text" name="username" autocomplete="username" value="owner" hidden><label class="f"><span>Пароль</span><input type="password" name="password" autocomplete="current-password" required></label><button class="btn acc">${ic('lock')}Войти</button><button type="button" class="btn line" data-a="exit">Вернуться на сайт</button></form>`, 'lg');
-  const f = $('form', E); $('[name=password]', f).focus(); f.onsubmit = async e => { e.preventDefault(); const b = $('.btn', f); b.disabled = true; try { await api('login', { p: f.password.value }); await start(); } catch (x) { b.disabled = false; f.password.value = ''; toast(why(x, 'ru'), true); } };
+  const f = $('form', E); $('[name=password]', f).focus(); f.onsubmit = async e => { e.preventDefault(); const b = $('.btn', f); b.disabled = true; try { await api('login', { p: f.password.value }); await start(); const t = $('#toast'); if (t) t.className = ''; } catch (x) { b.disabled = false; f.password.value = ''; toast(why(x, 'ru'), true); } };
 }
 async function start() {
   const r = await api('owner/site'); V = r.v; un = r.unread; const k = store.json('draft'); dirty = false; D = clean(r.site);

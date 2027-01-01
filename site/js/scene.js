@@ -59,7 +59,7 @@ export function scene(k, hol) {
   const t = theme(k, hol), [s1, s2, far, mid, near, deep] = t.pal, i = 's' + n++, list = t.sc.split(' ');
   const snow = t.fx.includes('snow'), night = t.fx.includes('fire') || t.moon || snow || k === 'space';
   const sky = (night ? Array.from({ length: 46 }, (_, j) => C((j * 331) % 1440, (j * 137) % 330, 1 + j % 3 * .7, '#ffffff', `opacity="${.35 + j % 4 * .15}"${j % 5 ? '' : ' class="tw"'}`)).join('') : '')
-    + (t.moon ? G(700, 210, 1.5, P('M8-34A34 34 0 1 0 30 6 27 27 0 0 1 8-34z', '#ffe9a8')) : '') + (t.sunny ? C(690, 250, 120, '#ffffff22') + C(690, 250, 82, '#ffffff33') + C(690, 250, 54, '#ffe27a') : '')
+    + (t.moon ? G(800, 176, 1.3, P('M8-34A34 34 0 1 0 30 6 27 27 0 0 1 8-34z', '#ffe9a8')) : '') + (t.sunny ? C(690, 250, 120, '#ffffff22') + C(690, 250, 82, '#ffffff33') + C(690, 250, 54, '#ffe27a') : '')
     + (!night && k !== 'blackfriday' ? [[1010, 150, .8], [1290, 236, 1.1], [880, 214, .55]].map(([x, y, s]) => G(x, y, s, `<g opacity=".82">${C(-44, 0, 26, '#fff') + C(-10, -16, 36, '#fff') + C(32, -4, 28, '#fff') + R(-68, 0, 128, 26, '#fff', 13)}</g>`)).join('') : '');
   const M = 'M0 640V430L120 340 210 392 330 276 430 372 540 300 640 380 760 250 890 372 980 318 1100 396 1210 292 1320 380 1440 322V640z';
   const caps = [[330, 276], [540, 300], [760, 250], [1210, 292], [120, 340], [980, 318]].map(([x, y]) => P(`M${x} ${y}L${x + 42} ${y + 40} ${x + 22} ${y + 36} ${x + 8} ${y + 50} ${x - 10} ${y + 34} ${x - 24} ${y + 46} ${x - 40} ${y + 36}z`, '#fff') + P(`M${x} ${y}L${x + 42} ${y + 40} ${x + 22} ${y + 36} ${x + 8} ${y + 50}z`, '#ffffff99')).join('');
