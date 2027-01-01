@@ -1,0 +1,28 @@
+ok   WoodLasercut: ответ 200, application/vnd.android.package-archive, 125779 байт, файл тот же, установка Performing Streamed Install
+Success
+ok   Rise: ответ 200, application/vnd.android.package-archive, 146261 байт, файл тот же, установка Performing Streamed Install
+Success
+ok   Жасмин: ответ 200, application/vnd.android.package-archive, 105305 байт, файл тот же, установка Performing Streamed Install
+Success
+ok   Свой магазин: ответ 200, application/vnd.android.package-archive, 105305 байт, файл тот же, установка Performing Streamed Install
+Success
+ok   Шиелі Жарнама: ответ 200, application/vnd.android.package-archive, 162653 байт, файл тот же, установка Performing Streamed Install
+Success
+ok   DIAMOND: ответ 200, application/vnd.android.package-archive, 121691 байт, файл тот же, установка Performing Streamed Install
+Success
+ok   Scanner Product: ответ 200, application/vnd.android.package-archive, 101211 байт, файл тот же, установка Performing Streamed Install
+Success
+ok   Nurgul Cleaning Almaty: ответ 200, application/vnd.android.package-archive, 1177128 байт, файл не сравнён, установка Performing Streamed Install
+Success
+ok   Отбасы чат: ответ 200, application/vnd.android.package-archive, 172456 байт, файл не сравнён, установка Performing Streamed Install
+Success
+рядом стоят: 9 из 9
+ok   запуск WoodLasercut versionName=1.0
+ok   запуск Rise versionName=1.0
+ok   запуск Жасмин versionName=1.0
+ok   запуск Свой магазин versionName=1.0
+ok   запуск Шиелі Жарнама versionName=1.0
+ok   запуск DIAMOND versionName=1.0
+ok   запуск Scanner Product versionName=1.0
+ok   запуск Nurgul Cleaning Almaty versionName=1.0
+ok   запуск Отбасы чат versionName=1.1
