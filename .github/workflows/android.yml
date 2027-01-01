@@ -1,6 +1,6 @@
 name: Build Android apps
 on:
-  push: { branches: [android] }
+  push: { branches: [android], paths: ['android/**', 'apps.json', 'test/proba.mjs', 'test/page.html'] }
 permissions: { contents: write }
 concurrency: { group: android, cancel-in-progress: true }
 jobs:
@@ -25,12 +25,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: server, api: 34, device: pixel_6, only: 'diamond,scanner,rise' }
-          - { part: server, api: 34, device: Nexus 4, only: zharnama }
-          - { part: server, api: 30, device: pixel_2, only: zharnama }
+          - { part: okno, api: 34, device: pixel_6 }
+          - { part: server, api: 34, device: pixel_6, only: 'wlc,rise,jasmin,market' }
+          - { part: server, api: 34, device: pixel_6, only: 'diamond,scanner' }
+          # На эмуляторе с большой шириной экрана эта страница требует другую видеокарту.
           - { part: server, api: 34, device: pixel_6, only: zharnama, gpu: guest }
-          - { part: chrome, api: 34, device: pixel_6, only: zharnama }
-          - { part: ryadom, api: 34, device: pixel_6 }
+          - { part: ryadom, api: 34, device: Nexus 4 }
+          - { part: ryadom, api: 28, device: pixel_2 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

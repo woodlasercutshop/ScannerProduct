@@ -1,0 +1,63 @@
+[
+ {
+  "key": "wlc",
+  "id": "kz.woodlasercut.qazaqstan",
+  "name": "WoodLasercut",
+  "url": "https://woodlasercutshop.github.io/WoodLasercutQazaqstan/WoodLasercutQazaqstan.apk",
+  "sha": "93e8759c5cecb9c866e298756708b8cd8ce5d32912db224e20a0d33c97738704"
+ },
+ {
+  "key": "rise",
+  "id": "kz.rise.mebel",
+  "name": "Rise",
+  "url": "https://woodlasercutshop.github.io/Rise/Rise.apk",
+  "sha": "925ac182c2f15f30831abbe68f40e6939c56ff20b3d0e282bea4c7de7d425a8f"
+ },
+ {
+  "key": "jasmin",
+  "id": "kz.jasmin.duken",
+  "name": "Жасмин",
+  "url": "https://woodlasercutshop.github.io/OtbasyDukeni/Jasmin.apk",
+  "sha": "933c25eea8e9f2fd1bfd5db2fc015998f4bcf4d1a8910d29fbd9a84eec72622b"
+ },
+ {
+  "key": "market",
+  "id": "kz.svoi.magazine",
+  "name": "Свой магазин",
+  "url": "https://woodlasercutshop.github.io/SvoiMagazine/SvoiMagazine.apk",
+  "sha": "3b4bd7faea1bf42c314f5de712d88a08228dfe1b1eb8a059b0eb133009976058"
+ },
+ {
+  "key": "zharnama",
+  "id": "kz.shieli.zharnama",
+  "name": "Шиелі Жарнама",
+  "url": "https://woodlasercutshop.github.io/ShielyZharnama/ShielyZharnama.apk",
+  "sha": "8ac6198e4738a9d5f4072d8ba7d63cbe06822c95388b27504b8950ea206c6a6b"
+ },
+ {
+  "key": "diamond",
+  "id": "kz.diamond.barbershop",
+  "name": "DIAMOND",
+  "url": "https://woodlasercutshop.github.io/Diamond/Diamond.apk",
+  "sha": "9f3975a52798ce16b1f152a9825f28781cee02e0709e2d47f42657fe5a448061"
+ },
+ {
+  "key": "scanner",
+  "id": "kz.scanner.product",
+  "name": "Scanner Product",
+  "url": "https://woodlasercutshop.github.io/ScannerProduct/ScannerProduct.apk",
+  "sha": "f919f75e98334a93aeffc3c10f48ad08aed5f13ae193bcf4a7a16c6dbb123966"
+ },
+ {
+  "key": "nurgul",
+  "id": "kz.nurgul.cleaning",
+  "name": "Nurgul Cleaning Almaty",
+  "url": "https://woodlasercutshop.github.io/NurgulCleaningAlmaty/NurgulCleaningAlmaty.apk"
+ },
+ {
+  "key": "otbasy",
+  "id": "kz.otbasy.home",
+  "name": "Отбасы чат",
+  "url": "https://admin-home-pc.tail1934ef.ts.net:10000/OtbasyChat/otbasy-chat.apk"
+ }
+]

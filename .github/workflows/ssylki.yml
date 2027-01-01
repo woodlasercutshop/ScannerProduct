@@ -1,0 +1,21 @@
+name: Check download links
+on:
+  push: { branches: [android], paths: ['ssylki.json', 'test/ssylki.mjs'] }
+permissions: { contents: write }
+jobs:
+  ssylki:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        continue-on-error: true
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, ram-size: 6144M, cores: 4, emulator-options: -no-window -gpu guest -noaudio -no-boot-anim, script: 'SHOTS=out node test/ssylki.mjs' }
+      - if: always()
+        run: |
+          mkdir -p out && cd out && git init -q -b android-ssylki && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Links $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" android-ssylki
