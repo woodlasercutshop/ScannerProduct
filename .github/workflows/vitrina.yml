@@ -1,0 +1,35 @@
+# Проверка витрины после каждого изменения ветки. Сайт здесь не публикуется.
+name: Vitrina check
+on:
+  push:
+    branches: [vitrina]
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p /tmp/nm && cd /tmp/nm && npm init -y >/dev/null && npm i --ignore-scripts playwright-core@1.56.1
+      - name: Сервер
+        run: ls /usr/lib/postgresql; bash test/db.sh /tmp/vt && node test/api.mjs | tail -3
+      - name: Страница
+        if: always()
+        run: bash test/db.sh /tmp/vt && node test/ui.mjs /tmp/nm /tmp/out /tmp/vt
+      - name: Установка
+        if: always()
+        run: |
+          H=admin-home-pc.tail0000.ts.net; echo "127.0.0.1 $H" | sudo tee -a /etc/hosts >/dev/null
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$H" -addext "subjectAltName=DNS:$H" -keyout /var/tmp/k.pem -out /var/tmp/c.pem 2>/dev/null
+          sudo cp /var/tmp/c.pem /usr/local/share/ca-certificates/uchebny.crt && sudo update-ca-certificates >/dev/null
+          sudo cp test/tailscale.py /usr/bin/tailscale && sudo chmod 755 /usr/bin/tailscale; sudo ln -sf "$(which node)" /usr/bin/node
+          sudo tailscale serve --set-path=/Jasmin unix:/run/shop-jasmin/http.sock; sudo tailscale funnel --set-path=/Jasmin unix:/run/shop-jasmin/http.sock; sudo chmod 666 /var/tmp/ts.json
+          sudo nohup node test/front.mjs >/tmp/front.log 2>&1 &
+          sleep 2; python3 test/install.py "$PWD/vitrina.py" 2>&1 | tee /tmp/install.log | tail -150; exit ${PIPESTATUS[0]}
+      - name: Снимки
+        if: always()
+        run: |
+          mkdir -p /tmp/out; cp /tmp/install.log /tmp/install.txt /tmp/out/ 2>/dev/null || true; cd /tmp/out; git init -q -b vitrina-proba; git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Снимки проверки"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" vitrina-proba
