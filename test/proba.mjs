@@ -51,20 +51,24 @@ try {
     // Снимок камерой.
     clr(); await ev(`document.querySelector('#c').click()`); await zz(6000); ok('кнопка снимка открыла камеру', /IMAGE_CAPTURE/.test(starts())); for (let k = 0; k < 3; k++) await tap(/text="(NEXT|Next|OK|Got it|While using the app)"/); sh('input keyevent KEYCODE_CAMERA'); await zz(5000); shot('10-camera'); await tap(/content-desc="(Done|Готово)"|done_button|text="OK"/); await zz(3000); ok('снимок попал на страницу', (await ev(`document.querySelector('#c').files[0]?.size||0`).catch(() => 0)) > 1000); shot('11-camera');
     // Нет связи.
-    sh(`am force-stop ${id}`); adb('reverse', '--remove-all'); go(id); await zz(5000); shot('12-offline'); const x = ui(); ok('нет связи: понятное сообщение', /(Нет связи с сервером|байланыс)/.test(x)); adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`); await tap(/text="(Повторить|Қайталау)"/); await check('«Повторить» открывает страницу', () => attach(id)); adb('uninstall', id);
+    sh(`am force-stop ${id}`); adb('reverse', '--remove-all'); go(id); await zz(5000); shot('12-offline'); await check('нет связи: понятное сообщение', () => /(Нет связи с сервером|байланыс)/.test(ui()), 15000); adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`); await tap(/text="(Повторить|Қайталау)"/); await check('«Повторить» открывает страницу', () => attach(id)); adb('uninstall', id);
   }
   // 2. Готовые сборки: семь приложений рядом, настоящий сервер.
   if (PART === 'ryadom') {
   execFileSync('bash', ['-c', '[ -f /tmp/t.jks ] || keytool -genkeypair -keystore /tmp/t.jks -storepass 123456 -keypass 123456 -alias t -keyalg RSA -validity 9 -dname CN=t']);
   for (const a of apps) { execFileSync('bash', ['-c', `B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1) && $B/zipalign -f -p 4 ${apk(a.key, 'release')} /tmp/r.apk && $B/apksigner sign --ks /tmp/t.jks --ks-pass pass:123456 /tmp/r.apk`]); const r = adb('install', '/tmp/r.apk').trim(); ok('установка ' + a.name, /^Success/m.test(r), r.slice(0, 200)); }
   const pk = sh('pm list packages'); ok('все семь стоят рядом', apps.every(a => pk.includes('package:' + a.id + '\n') || pk.includes('package:' + a.id)));
-  for (const a of apps) { clr(); go(a.id); await zz(14000); shot('r-' + a.key); ok('запуск ' + a.name, !!sh(`pidof ${a.id}`).trim() && top().includes(a.id) && !/FATAL EXCEPTION/.test(sh('logcat -d'))); sh(`am force-stop ${a.id}`); }
+  for (const a of apps) { clr(); go(a.id); await zz(14000); shot('r-' + a.key); ok('запуск ' + a.name, !!sh(`pidof ${a.id}`).trim() && top().includes(a.id) && !/FATAL EXCEPTION/.test(sh('logcat -d')), top()); sh(`am force-stop ${a.id}`); }
   sh('input keyevent KEYCODE_HOME'); await zz(800); sh('input swipe 540 1900 540 500 300'); await zz(2000); shot('launcher');
   }
   // 3. То же с проверкой содержания страницы.
-  if (PART === 'server') for (const a of apps) {
-    adb('install', apk(a.key, 'debug')); cons.length = 0; go(a.id); await zz(9000); if (!await check(a.name + ': страница с сервера', () => attach(a.id), 25000)) { shot('l-' + a.key); continue; } await zz(6000);
-    say('     ' + await ev(`JSON.stringify({адрес:location.href,имя:document.title,текст:document.body.innerText.replace(/\\s+/g,' ').slice(0,260),мост:!!window.__apk,sw:!!navigator.serviceWorker,защита:getComputedStyle(document.body).userSelect||getComputedStyle(document.documentElement).webkitUserSelect})`)); ok(a.name + ': ошибок страницы нет', !cons.length, cons.join(' / ')); shot('l-' + a.key);
-  }
+  const mem = id => (sh('dumpsys meminfo ' + id).match(/TOTAL PSS:\s*(\d+)|TOTAL\s+(\d+)/) || [])[0] || 'нет', crash = () => sh('logcat -d -b crash').slice(-1500) + sh('logcat -d').split('\n').filter(l => /lowmemorykiller|lmkd|Fatal signal|has died|Killing .*kz\./.test(l)).slice(-6).join('\n');
+  const only = (process.argv[3] || '').split(',').filter(Boolean);
+  if (PART === 'server') for (const a of apps.filter(x => !only.length || only.includes(x.key))) try {
+    sh('logcat -b all -c'); adb('install', apk(a.key, 'debug')); cons.length = 0; go(a.id); await zz(9000); if (!await check(a.name + ': страница с сервера', () => attach(a.id), 25000)) { shot('l-' + a.key); say(crash()); continue; } await zz(5000); shot('l-' + a.key);
+    say('     ' + await ev(`JSON.stringify({адрес:location.href,имя:document.title,текст:document.body.innerText.replace(/\\s+/g,' ').slice(0,200),мост:!!window.__apk,защита:getComputedStyle(document.body).userSelect,слои:document.getAnimations().length,картинки:[...document.images].filter(i=>i.complete&&!i.naturalWidth).map(i=>i.src.slice(0,90)).slice(0,4)})`)); ok(a.name + ': ошибок страницы нет', !cons.length, cons.join(' / ')); say('     память: ' + mem(a.id));
+    if (a.key === 'scanner') { const c = await ev(`navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}}).then(s=>{s.getTracks().forEach(t=>t.stop());return 'есть'}).catch(e=>e.name)`).catch(e => e.message); say('     камера без разрешения: ' + c); sh(`pm grant ${a.id} android.permission.CAMERA`); ok('сканер: камера', await ev(`navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}}).then(s=>{s.getTracks().forEach(t=>t.stop());return 1}).catch(()=>0)`)); }
+    await zz(8000); ok(a.name + ': работает через 25 секунд', !!sh('pidof ' + a.id).trim(), mem(a.id)); adb('uninstall', a.id);
+  } catch (e) { bad++; say('FAIL ' + a.name + ' ' + e.message); say(crash()); shot('fail-' + a.key); adb('uninstall', a.id); }
 } catch (e) { bad++; say('FAIL ' + e.stack); shot('fail'); }
 fs.writeFileSync(OUT + '/log.txt', sh('logcat -d').split('\n').filter(l => /AndroidRuntime|FATAL|chromium|prilozhenie/i.test(l)).slice(-250).join('\n')); say(bad ? `Ошибок: ${bad}` : 'ВСЕ ПРОВЕРКИ ПРОШЛИ'); process.exit(0);
