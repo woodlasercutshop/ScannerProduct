@@ -21,5 +21,7 @@ export function sheet(html, cls = '') {
   document.body.append(d); d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.close(); }); d.addEventListener('close', () => d.remove()); d.showModal(); return d;
 }
 export const sure = (q, yes, no = L('Отмена', 'Бас тарту')) => new Promise(r => { const d = sheet(`<h3>${esc(q)}</h3><div class="row"><button class="btn bad" data-y>${esc(yes)}</button><button class="btn line" data-x>${esc(no)}</button></div>`, 'small'); let v = false; $('[data-y]', d).onclick = () => { v = true; d.close(); }; d.addEventListener('close', () => r(v)); });
+const lum = c => { const n = [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), l = .2126 * n[0] + .7152 * n[1] + .0722 * n[2]; return l; };
+export const ratio = (a, b) => { const x = lum(a) + .05, y = lum(b) + .05; return x > y ? x / y : y / x; };
 /** Светлый или тёмный текст на цвете. */
-export function on(c) { const n = [1, 3, 5].map(i => { const v = parseInt(c.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), l = .2126 * n[0] + .7152 * n[1] + .0722 * n[2]; return (l + .05) / .0562 > 1.05 / (l + .05) ? '#17161c' : '#ffffff'; }
+export const on = c => ratio(c, '#ffffff') >= 4.2 || ratio(c, '#ffffff') > ratio(c, '#17161c') ? '#ffffff' : '#17161c';

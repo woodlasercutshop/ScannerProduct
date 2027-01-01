@@ -75,7 +75,7 @@ async function api(q, s, p) {
     if (name === 'owner/pic') { if (q.method !== 'POST') throw new Bad(405, 'bad'); const b = await read(q, 6 << 20), k = kind(b); if (!k) throw new Bad(400, 'bad'); const f = sha(b).slice(0, 32) + '.' + k, to = path.join(FILES, f); try { await fs.promises.utimes(to, new Date(), new Date()); } catch { await fs.promises.writeFile(to + '.tmp', b); await fs.promises.rename(to + '.tmp', to); } return send(200, { f: 'files/' + f }); }
     const f = Object.hasOwn(API, name) && API[name]; if (!f) throw new Bad(404, 'bad'); let b = {}; if (q.method === 'POST') { const r = await read(q, name === 'owner/publish' ? 2 << 20 : 16384); try { b = JSON.parse(r.toString('utf8') || '{}'); } catch { throw new Bad(400, 'bad'); } if (!b || typeof b !== 'object') throw new Bad(400, 'bad'); } else if (!/^owner\/(site|chats|versions)$/.test(name)) throw new Bad(405, 'bad');
     send(200, await f(b, c), c.head);
-  } catch (e) { if (!(e instanceof Bad)) console.error('Ошибка:', e.message); if (!s.headersSent) send(e.status || 500, { error: e instanceof Bad ? e.message : 'server' }); }
+  } catch (e) { if (!(e instanceof Bad)) console.error('Ошибка:', e.message); if (!s.headersSent) send(e.status || 500, { error: e instanceof Bad ? e.message : 'server' }, e.status === 413 ? { Connection: 'close' } : {}); }
 }
 const csp = t => "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'" + [...t.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => ` 'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`).join('') + "; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
 async function serve(q, s) {
